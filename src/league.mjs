@@ -239,6 +239,7 @@ export function applyResults(state, race) {
   reg.results = order.map((s, i) => ({ short: s.boat.short, name: s.boat.name, time: s.finish, points: POINTS[i] * mult, splits: s.splits }))
   for (const res of reg.results) state.standings[res.short] += res.points
   const pIdx = order.findIndex(s => s.boat.isPlayer)
+  state.lastPlace = pIdx + 1
   const delta = [10, 6, 3, 0, -3, -5, -7, -10][pIdx]
   const club = state.player
   const hasJoker = club.seats.some(id => P(state, id).trait === 'joker')
@@ -285,6 +286,7 @@ export function weekly(state) {
   }
   const cox = club.cox && P(state, club.cox)
   if (cox) cox.fresh = 100
+  state.events = crewEvents(state, r)
   // AI clubs train and occasionally shop
   for (const c of state.clubs) {
     for (const id of c.roster) {
@@ -297,6 +299,42 @@ export function weekly(state) {
   }
   refreshMarket(state)
   state.lastWeek = notes
+}
+
+// Things the personalities get up to between regattas.
+function crewEvents(state, r) {
+  const club = state.player, out = []
+  const squad = club.roster.map(id => P(state, id))
+  const mood = (p, d) => { p.morale = clamp(p.morale + d, 0, 100) }
+  const nb = id => { const i = club.seats.indexOf(id); return i < 0 ? [] : [club.seats[i - 1], club.seats[i + 1]].filter(Boolean).map(x => P(state, x)) }
+  const fn = p => p.name.split(' ')[0]
+  for (const p of squad) {
+    if (out.length >= 3) break
+    const x = r()
+    switch (p.trait) {
+      case 'hothead': {
+        const v = nb(p.id).filter(o => o.trait !== 'joker' && o.trait !== 'lone')
+        if (v.length && x < 0.25) { const o = pick(r, v); mood(p, -8); mood(o, -8); out.push({ good: false, text: `${fn(p)} and ${fn(o)} had a shouting match on the dock. Both lose mood.` }) }
+        break
+      }
+      case 'joker': if (x < 0.3) { squad.forEach(o => mood(o, 4)); out.push({ good: true, text: `${fn(p)} filled the coach's launch with rubber ducks. The whole squad is in a better mood.` }) } break
+      case 'captain': if ((state.lastPlace || 0) > 4 && x < 0.6) { squad.forEach(o => mood(o, 6)); out.push({ good: true, text: `${fn(p)} called a crew meeting after the last result. Spirits are up.` }) } break
+      case 'rookie': if (x < 0.18) { p.technique = clamp(p.technique + 3, 1, 99); out.push({ good: true, text: `Something clicked for ${fn(p)} in practice: +3 technique.` }) } break
+      case 'veteran': if (x < 0.12) { p.fresh = clamp(p.fresh - 20, 0, 100); out.push({ good: false, text: `${fn(p)}'s back is stiff this week: freshness down.` }) } break
+      case 'diva': if (club.seats.indexOf(p.id) === 7 && x < 0.3) { mood(p, 6); out.push({ good: true, text: `${fn(p)} gave an interview about "their" crew. Insufferable, but happy.` }) } break
+      case 'storm': if (x < 0.15) { p.endurance = clamp(p.endurance + 2, 1, 99); out.push({ good: true, text: `${fn(p)} went out alone in a gale and came back tougher: +2 endurance.` }) } break
+      case 'diesel': if (x < 0.1) { p.endurance = clamp(p.endurance + 2, 1, 99); out.push({ good: true, text: `${fn(p)} quietly logged an extra 40 km: +2 endurance.` }) } break
+      case 'engine': if (x < 0.12) { p.power = clamp(p.power + 2, 1, 99); p.fresh = clamp(p.fresh - 10, 0, 100); out.push({ good: true, text: `${fn(p)} set a new erg record: +2 power, but they're tired.` }) } break
+    }
+  }
+  for (const b of state.bonds || []) {
+    if (out.length >= 4) break
+    if (!club.roster.includes(b.a) || !club.roster.includes(b.b)) continue
+    const a = P(state, b.a), c = P(state, b.b)
+    if (b.kind === 'rivals' && r() < 0.2) { mood(a, -6); mood(c, -6); out.push({ good: false, text: `${fn(a)} and ${fn(c)} are feuding again.` }) }
+    if (b.kind === 'friends' && r() < 0.15) { mood(a, 5); mood(c, 5); out.push({ good: true, text: `${fn(a)} and ${fn(c)} went fishing together. Both in good spirits.` }) }
+  }
+  return out
 }
 
 function aiShop(state, c, r) {
