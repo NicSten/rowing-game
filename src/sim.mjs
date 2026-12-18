@@ -157,6 +157,29 @@ export function callPower10(race, idx) {
   return true
 }
 
+// Per-rower numbers that don't change during a race, worked out once per crew.
+const SEAT_WSUM = SEAT_POWER.reduce((a, b) => a + b, 0)
+function rowerKit(R) {
+  return {
+    diesel: R.map(p => p.trait === 'diesel'),
+    closer: R.map(p => p.trait === 'closer'),
+    hothead: R.map(p => p.trait === 'hothead'),
+    endF: R.map(p => 1.5 - p.endurance / 100),
+    moraleM: R.map(p => 0.94 + 0.12 * (p.morale ?? 65) / 100),
+    hurt: R.map(p => p.injured ? 0.85 : 1),
+    power: R.map(p => p.power),
+    nonDiesel: R.filter(p => p.trait !== 'diesel').length,
+  }
+}
+
+// 0.22 * e^3, remembered: effort only ever takes a handful of values
+const CUBES = new Map()
+function cube(e) {
+  let v = CUBES.get(e)
+  if (v === undefined) { v = 0.22 * e ** 3; if (CUBES.size > 5000) CUBES.clear(); CUBES.set(e, v) }
+  return v
+}
+
 export function stepRace(race, dt = 0.25) {
   windShift(race)
   // a replay feeds back the player's recorded calls at the moments they were made
@@ -165,7 +188,8 @@ export function stepRace(race, dt = 0.25) {
     if (e.k === 'p10') callPower10(race, e.i); else race.boats[e.i].pace = e.v
   }
   const { cond, r } = race
-  const leader = Math.max(...race.boats.map(s => s.dist))
+  let leader = -Infinity
+  for (const s of race.boats) if (s.dist > leader) leader = s.dist
   for (let bi = 0; bi < race.boats.length; bi++) {
     const s = race.boats[bi]
     if (race.t < s.start) continue
@@ -173,6 +197,7 @@ export function stepRace(race, dt = 0.25) {
     if (s.finish) { s.speed *= 1 - 0.12 * dt; s.dist += s.speed * dt; s.oar += dt * 1.5; continue }
     const { boat, a } = s
     const R = boat.rowers, coxT = a.coxT
+    const kit = s.kit || (s.kit = rowerKit(R))
     if (s.aiCalls.length && s.dist >= s.aiCalls[0]) { s.aiCalls.shift(); callPower10(race, bi) }
     if (!boat.isPlayer) {
       const en = s.energy.reduce((x, y) => x + y, 0) / 8
@@ -183,34 +208,35 @@ export function stepRace(race, dt = 0.25) {
     if (coxT === 'tactician') planM = 1 + (planM - 1) * 1.4
     const p10On = s.p10 > 0
     const callBoost = 1 + (coxT === 'firebrand' ? 0.12 : coxT === 'tactician' ? 0.06 : 0.08) + 0.05 * boat.cox.calls / 100
-    let P = 0, wsum = 0
+    let P = 0
+    const e0 = planM * (s.pace || 1), tact = coxT === 'tactician', fireP10 = coxT === 'firebrand' && p10On
+    const energy = s.energy, form = s.form, seatMult = a.seatMult, dist = s.dist
+    // effort is one of three values this step; cube each once
+    const eDiesel = Math.min(e0, 1.02), eOther = p10On ? e0 * callBoost : e0
+    const c3Diesel = kit.nonDiesel < 8 ? cube(eDiesel) : 0, c3Other = cube(eOther)
     for (let i = 0; i < 8; i++) {
-      const p = R[i]
-      let e = planM * (s.pace || 1)
-      if (p.trait === 'diesel') e = Math.min(e, 1.02)
-      else if (p10On) e *= callBoost
-      let drain = 0.22 * e ** 3 * (1.5 - p.endurance / 100)
-      if (p.trait === 'diesel') drain *= 0.65
-      if (coxT === 'tactician') drain *= 0.92
-      if (coxT === 'firebrand' && p10On) drain *= 1.15
-      s.energy[i] = Math.max(0, s.energy[i] - drain * dt)
-      const en = s.energy[i]
+      const diesel = kit.diesel[i]
+      const e = diesel ? eDiesel : eOther
+      let drain = (diesel ? c3Diesel : c3Other) * kit.endF[i]
+      if (diesel) drain *= 0.65
+      if (tact) drain *= 0.92
+      if (fireP10) drain *= 1.15
+      const en = energy[i] = Math.max(0, energy[i] - drain * dt)
       const enM = en > 35 ? 1 : 0.55 + 0.45 * en / 35
       let tm = 1
-      if (p.trait === 'closer') tm = s.dist >= 1500 ? 1.12 : s.dist < 500 ? 0.94 : 1
-      if (p.trait === 'hothead' && s.dist < 300) tm = 1.12
-      const moraleM = 0.94 + 0.12 * (p.morale ?? 65) / 100
-      const hurt = p.injured ? 0.85 : 1 // rowing through a niggle
-      const out = p.power * a.seatMult[i] * tm * moraleM * s.form[i] * enM * e * hurt
-      P += out * SEAT_POWER[i]; wsum += SEAT_POWER[i]
+      if (kit.closer[i]) tm = dist >= 1500 ? 1.12 : dist < 500 ? 0.94 : 1
+      if (kit.hothead[i] && dist < 300) tm = 1.12
+      // kit.hurt: rowing through a niggle
+      const out = kit.power[i] * seatMult[i] * tm * kit.moraleM[i] * form[i] * enM * e * kit.hurt[i]
+      P += out * SEAT_POWER[i]
     }
-    P /= wsum
+    P /= SEAT_WSUM
     const Pn = P * NOMINAL_MASS / a.mass
     let comp = (0.5 * Pn + 0.2 * a.T + 0.15 * a.rhythm + 0.15 * a.set) / 100 * a.chemMult * a.condMult
     if (s.comeback) comp *= 1.04
     comp *= (1 + ((s.pace || 1) - 1) * 0.5) * s.day
     let target = 4.5 + 1.8 * comp
-    if (p10On) target *= 1 + (callBoost - 1) * 0.55 * R.filter(p => p.trait !== 'diesel').length / 8
+    if (p10On) target *= 1 + (callBoost - 1) * 0.55 * kit.nonDiesel / 8
     if (boat.gear) target *= 1 + 0.003 * boat.gear // a better boat from the boathouse upgrades
     // steering
     if (race.noise) {
@@ -227,7 +253,7 @@ export function stepRace(race, dt = 0.25) {
     s.dist += s.speed * dt
     s.rate = 30 + (planM * (p10On ? callBoost : 1) - 1) * 45 + 4 * Math.min(1, s.speed / 5)
     s.oar += dt * s.rate / 60 * Math.PI * 2
-    for (const m of [500, 1000, 1500]) if (prev < m && s.dist >= m) s.splits[m] = el + dt * (m - prev) / (s.dist - prev)
+    if (prev < 1500 && s.dist >= 500) for (let m = 500; m <= 1500; m += 500) if (prev < m && s.dist >= m) s.splits[m] = el + dt * (m - prev) / (s.dist - prev)
     const behind = race.head ? race.boats.some(o => o !== s && o.splits[1000] != null && o.splits[1000] < el) : leader > s.dist + 0.5
     if (prev < 1000 && s.dist >= 1000 && a.caps > 0 && behind) { s.comeback = true; s.events.push({ t: race.t, text: 'Captain rallies the crew' }) }
     if (s.dist >= COURSE) s.finish = el + dt * (COURSE - prev) / (s.dist - prev)

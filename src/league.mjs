@@ -139,7 +139,7 @@ export function optimizeSeats(state, club, cond, iters = 60) {
     const seats = club.seats.slice()
     const b = bench()
     if (b.length && r() < 0.3) seats[Math.floor(r() * 8)] = pick(r, b)
-    else { const i = Math.floor(r() * 8), j = Math.floor(r() * 8);[seats[i], seats[j]] = [seats[j], seats[i]] }
+    else { const i = Math.floor(r() * 8), j = (i + 1 + Math.floor(r() * 7)) % 8;[seats[i], seats[j]] = [seats[j], seats[i]] }
     const old = club.seats; club.seats = seats
     const t = predict(boatOf(state, club), cond)
     if (t < best) best = t; else club.seats = old
@@ -439,7 +439,9 @@ export function crewTalk(state, k) {
   if (!state.talkDue) return 'You have already spoken to the crew after this race.'
   state.talkDue = false
   const place = state.lastPlace || 8
-  const fn = p => p.name.split(' ')[0]
+  // first names, unless two rowers share one
+  const firsts = state.player.roster.map(id => P(state, id).name.split(' ')[0])
+  const fn = p => { const f = p.name.split(' ')[0]; return firsts.filter(x => x === f).length > 1 ? p.name : f }
   const up = [], down = []
   for (const id of state.player.roster) {
     const p = P(state, id)
