@@ -18,9 +18,11 @@ const NOMINAL_MASS = 8 * 85 + 55 + 96
 
 const sd = xs => { const m = xs.reduce((a, b) => a + b, 0) / xs.length; return Math.sqrt(xs.reduce((a, b) => a + (b - m) ** 2, 0) / xs.length) }
 
-export function pairScore(a, b) {
+export function pairScore(a, b, bonds = []) {
   const out = []
   if (a.trait === 'lone' || b.trait === 'lone') return { score: 0, why: [] }
+  const bond = bonds.find(x => (x.a === a.id && x.b === b.id) || (x.a === b.id && x.b === a.id))
+  if (bond) out.push(bond.kind === 'friends' ? [1.5, 'old friends'] : [-2, 'bitter rivals'])
   const has = t => a.trait === t || b.trait === t
   const both = t => a.trait === t && b.trait === t
   if (a.trait === 'joker') out.push([1, a.name.split(' ')[0] + ' keeps it light'])
@@ -76,7 +78,7 @@ export function analyze(boat, cond) {
   const pairs = []
   let chem = 0
   for (let i = 0; i < 7; i++) {
-    const ps = pairScore(R[i], R[i + 1])
+    const ps = pairScore(R[i], R[i + 1], boat.bonds)
     pairs.push({ seats: [i + 1, i + 2], ...ps })
     chem += ps.score
   }
@@ -110,13 +112,15 @@ export function createRace(boats, cond, seed, { noise = true } = {}) {
     boats: boats.map(b => {
       const a = analyze(b, cond)
       const p10 = b.cox.trait === 'steady' ? 1 : 2
+      const day = noise ? 1 + (r() + r() + r() - 1.5) * 0.02 : 1
       const aiCalls = b.isPlayer ? [] : [700 + r() * 700, 1600 + r() * 250].slice(0, p10)
       return {
         boat: b, a, dist: 0, speed: 0, oar: r() * 6, rate: 0,
         energy: b.rowers.map(p => 55 + 0.45 * (p.fresh ?? 100)),
         form: b.rowers.map(p => (!noise || p.trait === 'veteran') ? 1 : 0.96 + r() * 0.08),
-        p10Left: p10, p10: 0, wobble: 0, comeback: false, aiCalls,
-        finish: null, splits: {}, events: [],
+        p10Left: p10, p10: 0, pace: 1, wobble: 0, comeback: false, aiCalls,
+        finish: null, splits: {}, day,
+        events: day > 1.012 ? [{ t: 0, text: 'Feeling sharp today' }] : day < 0.988 ? [{ t: 0, text: 'Heavy legs today' }] : [],
       }
     }),
   }
@@ -135,10 +139,14 @@ export function stepRace(race, dt = 0.25) {
   const leader = Math.max(...race.boats.map(s => s.dist))
   for (let bi = 0; bi < race.boats.length; bi++) {
     const s = race.boats[bi]
-    if (s.finish) continue
+    if (s.finish) { s.speed *= 1 - 0.12 * dt; s.dist += s.speed * dt; s.oar += dt * 1.5; continue }
     const { boat, a } = s
     const R = boat.rowers, coxT = a.coxT
     if (s.aiCalls.length && s.dist >= s.aiCalls[0]) { s.aiCalls.shift(); callPower10(race, bi) }
+    if (!boat.isPlayer) {
+      const en = s.energy.reduce((x, y) => x + y, 0) / 8
+      s.pace = s.dist > 1650 && en > 25 ? 1.04 : s.dist < 1500 && en < 30 ? 0.97 : 1
+    }
     const ph = phaseOf(s.dist)
     let planM = PLANS[boat.plan || 'even'].mult[ph]
     if (coxT === 'tactician') planM = 1 + (planM - 1) * 1.4
@@ -147,7 +155,7 @@ export function stepRace(race, dt = 0.25) {
     let P = 0, wsum = 0
     for (let i = 0; i < 8; i++) {
       const p = R[i]
-      let e = planM
+      let e = planM * (s.pace || 1)
       if (p.trait === 'diesel') e = Math.min(e, 1.02)
       else if (p10On) e *= callBoost
       let drain = 0.22 * e ** 3 * (1.5 - p.endurance / 100)
@@ -168,11 +176,12 @@ export function stepRace(race, dt = 0.25) {
     const Pn = P * NOMINAL_MASS / a.mass
     let comp = (0.5 * Pn + 0.2 * a.T + 0.15 * a.rhythm + 0.15 * a.set) / 100 * a.chemMult * a.condMult
     if (s.comeback) comp *= 1.04
+    comp *= (1 + ((s.pace || 1) - 1) * 0.5) * s.day
     let target = 4.5 + 1.8 * comp
     if (p10On) target *= 1 + (callBoost - 1) * 0.55 * R.filter(p => p.trait !== 'diesel').length / 8
     // steering
     if (race.noise) {
-      let wob = (1 - boat.cox.steering / 100) * 0.025
+      let wob = (1 - boat.cox.steering / 100) * 0.006
       if (cond.wind === 'cross') wob *= coxT === 'feather' ? 3.6 : coxT === 'motivator' ? 2.6 : 2
       if (coxT === 'steady') wob *= 0.2
       if (s.wobble <= 0 && r() < wob * dt) { s.wobble = 2; s.events.push({ t: race.t, text: 'Steered off line' }) }

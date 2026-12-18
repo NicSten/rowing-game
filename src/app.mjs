@@ -32,7 +32,10 @@ function personCard(p, { picked, sel, compact, action = 'pick', extra = '' } = {
     <div class="nm">${esc(p.name)}</div><div class="sal">${money(p.salary)}</div>
     ${traitTag(p, !compact)}
     <div class="tiny muted">${p.kind === 'cox' ? 'Cox' : 'Rower'} · ${p.weight} kg · age ${p.age} · OVR ${overall(p)}</div>
-    <div class="stats">${st}${cond}</div>${extra}</button>`
+    <div class="stats">${st}${cond}</div>${bondLines(p)}${extra}</button>`
+}
+function bondLines(p) {
+  return L.bondsOf(S, p.id).map(b => `<div class="pk ${b.kind === 'friends' ? 'p' : 'q'}">${b.kind === 'friends' ? '♥ Friends with ' : '⚡ Rivals with '}${esc(b.other.name)}</div>`).join('')
 }
 function capBar(club) {
   const pay = L.payroll(S, club)
@@ -94,9 +97,19 @@ function draftScreen() {
       <div class="spacer" style="flex:1"></div>
       <button class="primary" data-a="finishdraft" ${probs.length ? 'disabled' : ''}>Done, to the boathouse</button>
     </div>
-    ${probs.length ? `<p class="tiny bad">${probs.join(' ')}</p>` : ''}
+    ${probs.length ? `<p class="tiny bad">${probs.join(' ')}</p>` : draftEstimate()}
   </div>
   <div class="cards">${pool.map(p => personCard(p, { picked: club.roster.includes(p.id) || club.cox === p.id, action: 'draft' })).join('')}</div>`
+}
+
+function draftEstimate() {
+  const tmp = { ...S.player, roster: S.player.roster.slice() }
+  L.suggestSeats(S, tmp)
+  const cond = { wind: 'calm', water: 'flat', prestige: 1 }
+  const me = predict(L.boatOf(S, tmp), cond)
+  const ai = S.clubs.map(c => predict(L.boatOf(S, c), cond)).sort((a, b) => a - b)
+  const place = ai.filter(t => t < me).length + 1
+  return `<p class="tiny">Coach's estimate on a calm day: <b>${fmtTime(me)}</b>, about ${L.ordinal(place)} of 8 (rivals ${fmtTime(ai[0])} to ${fmtTime(ai[6])}). Smart seating can beat that.</p>`
 }
 
 function boatScreen() {
@@ -196,7 +209,8 @@ function helpScreen() {
   <p><b>The boat.</b> An eight has 8 rowers and a cox. Seat 8 is <b>stroke</b>: they set the rhythm, so put your best technician there. Seats 3 to 6 are the <b>engine room</b>, where power counts most. Seats 1 and 2, the <b>bow pair</b>, keep the boat level.</p>
   <p><b>Speed</b> comes from power for the boat's weight, technique, the stroke's rhythm, and how well the crew matches (similar technique and weight make a better "set"). Mood and freshness scale everyone's power.</p>
   <p><b>Chemistry.</b> Neighbours affect each other. A Joker gets on with anyone, a Veteran calms a Rookie, two Hotheads argue, and very different weights or styles side by side cost speed. The crew report shows every effect live as you shuffle seats.</p>
-  <p><b>Race day.</b> Pick a race plan. During the race you can call up to two <b>Power 10s</b> for a short surge. Every crew burns energy, and an empty crew fades badly at the end.</p>
+  <p><b>Race day.</b> Pick a race plan. During the race you can call up to two <b>Power 10s</b> for a short surge, and set the pace: <b>Ease</b> saves energy, <b>Push</b> goes faster but burns it. Every crew burns energy, and an empty crew fades badly at the end. Watch the energy bar.</p>
+  <p><b>Friends and rivals.</b> Some rowers know each other. Old friends side by side row better together; bitter rivals next to each other cost speed. It's shown on their cards.</p>
   <p><b>Between races.</b> Set training, rest tired rowers, and use the market. Prima Donnas sulk if they're not at stroke. Wind and water change who's good on the day.</p>
   <h3>Personalities</h3><div class="traitgrid">${Object.values(TRAITS).map(t => `<div><div class="trait"><b style="background:${t.color}">${t.tag}</b>${t.name}</div><div class="pk p">+ ${t.perk}</div><div class="pk q">− ${t.quirk}</div></div>`).join('')}</div>
   <h3>Coxes</h3><div class="traitgrid">${Object.values(COX_TRAITS).map(t => `<div><div class="trait"><b style="background:#0e2a47">${t.tag}</b>${t.name}</div><div class="pk p">+ ${t.perk}</div><div class="pk q">− ${t.quirk}</div></div>`).join('')}</div></div>`
@@ -236,7 +250,8 @@ function startRace() {
   header()
   $('#app').innerHTML = `<div class="panel" style="padding:10px 14px"><b>${esc(reg.name)}</b> · ${condText(cond)}${reg.changed ? ' <span class="bad">(wind changed!)</span>' : ''} · ${PLANS[S.player.plan].name}</div>
     <div class="race-wrap"><canvas id="race"></canvas>
-    <div class="race-ctl"><button class="p10" id="p10">Power 10</button><span id="p10n"></span><div class="spacer"></div>
+    <div class="race-ctl"><button class="p10" id="p10">Power 10</button><span id="p10n"></span>
+    <span class="tiny">Pace</span>${[['Ease', 0.96], ['Steady', 1], ['Push', 1.04]].map(([n, v]) => `<button class="small" data-pace="${v}">${n}</button>`).join('')}<div class="spacer"></div>
     <span class="tiny">Speed</span>${[2, 6, 15, 40].map(x => `<button class="small" data-spd="${x}">${x}×</button>`).join('')}<button class="small" id="skip">Skip to finish</button></div></div>`
   const view = new RaceView($('#race'), race, playerIdx, {
     onEnd: () => {
@@ -252,6 +267,9 @@ function startRace() {
   const spd = x => { view.speed = x; document.querySelectorAll('[data-spd]').forEach(b => b.classList.toggle('on', +b.dataset.spd === x)) }
   document.querySelectorAll('[data-spd]').forEach(b => b.onclick = () => spd(+b.dataset.spd))
   $('#skip').onclick = () => view.skip()
+  const pace = v => { race.boats[playerIdx].pace = v; document.querySelectorAll('[data-pace]').forEach(b => b.classList.toggle('on', +b.dataset.pace === v)) }
+  document.querySelectorAll('[data-pace]').forEach(b => b.onclick = () => pace(+b.dataset.pace))
+  pace(1)
   spd(6)
   view.start()
 }

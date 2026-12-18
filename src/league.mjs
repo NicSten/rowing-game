@@ -34,12 +34,14 @@ export function newGame(seed = Date.now() % 1e9, clubName = 'Your Club') {
     version: 1, seed, season: 1, week: 0, phase: 'draft', rngCount: 0,
     people, draftPool, market: [],
     player: { name: clubName || 'Your Club', short: 'YOU', color: '#1565c0', roster: [], seats: [], cox: null, plan: 'even', training: {}, isPlayer: true },
-    clubs: [], regattas: [], standings: {}, log: [], nextId: 0,
+    clubs: [], regattas: [], standings: {}, log: [], nextId: 0, bonds: [],
   }
+  makeBonds(state, r, draftPool.filter(id => people[id].kind === 'rower'), 8)
   CLUBS.forEach((c, ci) => {
     const pool = []
     for (let i = 0; i < 22; i++) pool.push(add(makeRower(r, ci % 3)))
     const coxes = [0, 1, 2].map(() => add(makeCox(r, ci % 3)))
+    makeBonds(state, r, pool, 3)
     const club = { ...c, roster: [], seats: [], cox: null, plan: pick(r, Object.keys(PLANS)), training: {}, level: ci % 3 }
     aiDraft(state, club, pool, coxes, CAP - 9000 + ci * 1500)
     state.clubs.push(club)
@@ -50,6 +52,15 @@ export function newGame(seed = Date.now() % 1e9, clubName = 'Your Club') {
   return state
 }
 
+export function makeBonds(state, r, ids, n) {
+  for (let k = 0; k < n; k++) {
+    const a = pick(r, ids), b = pick(r, ids)
+    if (a === b || state.bonds.some(x => [x.a, x.b].includes(a) || [x.a, x.b].includes(b))) continue
+    state.bonds.push({ a, b, kind: r() < 0.55 ? 'friends' : 'rivals' })
+  }
+}
+export const bondsOf = (state, id) => (state.bonds || []).filter(x => x.a === id || x.b === id)
+  .map(x => ({ kind: x.kind, other: state.people[x.a === id ? x.b : x.a] }))
 const rnd = state => rng((state.seed + 7919 * ++state.rngCount) >>> 0)
 const P = (state, id) => state.people[id]
 export const payroll = (state, club) => [...club.roster, club.cox].filter(Boolean).reduce((a, id) => a + P(state, id).salary, 0)
@@ -82,6 +93,7 @@ export function boatOf(state, club) {
   return {
     name: club.name, short: club.short, color: club.color, plan: club.plan, isPlayer: !!club.isPlayer,
     rowers: club.seats.map(id => P(state, id)), cox: P(state, club.cox),
+    bonds: (state.bonds || []).filter(x => club.seats.includes(x.a) && club.seats.includes(x.b)),
   }
 }
 
@@ -154,6 +166,11 @@ export function refreshMarket(state) {
   while (keep.length < 8) {
     const p = keep.length < 7 ? makeRower(r, lv) : makeCox(r, lv)
     state.people[p.id] = p; keep.push(p.id)
+    if (p.kind === 'rower' && r() < 0.3) {
+      const others = Object.values(state.people).filter(o => o.kind === 'rower' && o.id !== p.id).map(o => o.id)
+      const o = pick(r, others)
+      if (!state.bonds.some(x => [x.a, x.b].includes(o))) state.bonds.push({ a: p.id, b: o, kind: r() < 0.5 ? 'friends' : 'rivals' })
+    }
   }
   state.nextId = peekId()
   state.market = keep

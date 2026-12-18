@@ -14,7 +14,7 @@ export class RaceView {
   resize() {
     const dpr = window.devicePixelRatio || 1
     const w = this.c.clientWidth || 800
-    this.W = w; this.laneH = Math.max(34, Math.min(54, w / 15)); this.top = 54
+    this.W = w; this.laneH = Math.max(34, Math.min(54, w / 15)); this.top = 70
     this.H = this.top + this.laneH * this.race.boats.length + 8
     this.c.width = w * dpr; this.c.height = this.H * dpr; this.c.style.height = this.H + 'px'
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
@@ -82,10 +82,10 @@ export class RaceView {
       if (m === COURSE) {
         for (let y = top, k = 0; y < H; y += 8, k++) { ctx.fillStyle = k % 2 ? '#111' : '#fff'; ctx.fillRect(x - 4, y, 4, 8); ctx.fillStyle = k % 2 ? '#fff' : '#111'; ctx.fillRect(x, y, 4, 8) }
       } else {
-        ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fillRect(x - 1, top, 2, H - top)
+        ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fillRect(x - 1, top - 14, 2, H - top + 14)
       }
       ctx.fillStyle = '#fff'; ctx.font = 'bold 13px system-ui'; ctx.textAlign = 'center'
-      ctx.fillText(m === COURSE ? 'FINISH' : m === 0 ? 'START' : m + ' m', x, top - 4)
+      ctx.fillText(m === COURSE ? 'FINISH' : m === 0 ? 'START' : m + ' m', x, top - 3)
     }
     // boats
     race.boats.forEach((s, i) => this.boat(s, top + i * laneH + laneH / 2, X, ppm))
@@ -156,8 +156,8 @@ export class RaceView {
   strip() {
     const { ctx, W, race } = this
     const me = race.boats[this.pi]
-    ctx.fillStyle = '#0e2a47'; ctx.fillRect(0, 0, W, 38)
-    const x0 = 150, x1 = W - 150
+    ctx.fillStyle = '#0e2a47'; ctx.fillRect(0, 0, W, 52)
+    const x0 = W < 520 ? 100 : 150, x1 = W - x0
     ctx.strokeStyle = '#3a5677'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x0, 19); ctx.lineTo(x1, 19); ctx.stroke()
     for (let m = 500; m < COURSE; m += 500) { const x = x0 + (x1 - x0) * m / COURSE; ctx.fillStyle = '#3a5677'; ctx.fillRect(x - 1, 13, 2, 12) }
     race.boats.forEach((s, i) => {
@@ -180,9 +180,11 @@ export class RaceView {
     ctx.fillText(lead === me ? 'Leading by ' + gap.toFixed(1) + ' m' : gap.toFixed(1) + ' m down', W - 10, 32)
     // crew energy
     const en = me.energy.reduce((a, b) => a + b, 0) / me.energy.length
-    ctx.fillStyle = '#3a5677'; ctx.fillRect(W - 140, 40, 130, 8)
-    ctx.fillStyle = en > 35 ? '#2ecc71' : en > 18 ? '#ffd23f' : '#ff5a4a'; ctx.fillRect(W - 140, 40, 1.3 * en, 8)
-    ctx.fillStyle = '#fff'; ctx.font = '11px system-ui'; ctx.fillText('Crew energy', W - 145, 48)
+    ctx.textAlign = 'left'; ctx.fillStyle = '#cfe0f2'; ctx.font = '11px system-ui'; ctx.fillText('Energy', 10, 47)
+    const bw = Math.min(160, W * 0.3)
+    ctx.fillStyle = '#3a5677'; ctx.fillRect(52, 39, bw, 8)
+    ctx.fillStyle = en > 35 ? '#2ecc71' : en > 18 ? '#ffd23f' : '#ff5a4a'; ctx.fillRect(52, 39, bw * en / 100, 8)
+    if (me.p10 > 0) { ctx.fillStyle = '#ff7a1a'; ctx.font = 'bold 12px system-ui'; ctx.fillText('POWER 10', 60 + bw, 47) }
     ctx.textAlign = 'left'
   }
 }
