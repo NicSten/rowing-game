@@ -112,7 +112,7 @@ function phaseOf(d) { return d < 300 ? 0 : d < 1500 ? 1 : 2 }
 
 export function createRace(boats, cond, seed, { noise = true, starts = null } = {}) {
   const r = rng(seed)
-  return {
+  const race = {
     t: 0, cond, r, noise, done: false, head: !!starts,
     boats: boats.map((b, bi) => {
       const a = analyze(b, cond)
@@ -129,6 +129,24 @@ export function createRace(boats, cond, seed, { noise = true, starts = null } = 
       }
     }),
   }
+  // Now and then the wind swings round partway through the race.
+  if (noise && r() < WIND_SHIFT_CHANCE) {
+    const winds = Object.keys(CONDITIONS.wind).filter(w => w !== cond.wind)
+    race.shift = { t: 110 + r() * 130 + (starts ? Math.max(...starts) / 2 : 0), wind: winds[Math.floor(r() * winds.length)], done: false }
+  }
+  return race
+}
+export const WIND_SHIFT_CHANCE = 0.2
+
+function windShift(race) {
+  const sh = race.shift
+  if (!sh || sh.done || race.t < sh.t) return
+  sh.done = true
+  race.cond = { ...race.cond, wind: sh.wind }
+  for (const s of race.boats) {
+    s.a = analyze(s.boat, race.cond)
+    if (s.boat.isPlayer) s.events.push({ t: race.t, text: 'Wind now ' + CONDITIONS.wind[sh.wind].toLowerCase(), wind: sh.wind })
+  }
 }
 
 export function callPower10(race, idx) {
@@ -140,6 +158,7 @@ export function callPower10(race, idx) {
 }
 
 export function stepRace(race, dt = 0.25) {
+  windShift(race)
   const { cond, r } = race
   const leader = Math.max(...race.boats.map(s => s.dist))
   for (let bi = 0; bi < race.boats.length; bi++) {

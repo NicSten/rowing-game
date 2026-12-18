@@ -328,3 +328,17 @@ test('happy rowers sign on for less and unhappy ones ask for more', () => {
   assert.equal(c.salary, sc)
   assert.ok(s.retired.some(t => /Happy to stay/.test(t)) && s.retired.some(t => /Asking for more/.test(t)))
 })
+
+test('a mid-race wind shift slows a crew that rows into it', () => {
+  const b = { ...crew(4), isPlayer: true }
+  const run = shift => {
+    const race = createRace([b], calm, 5, { noise: false })
+    if (shift) race.shift = { t: 150, wind: 'head', done: false }
+    while (!race.done) stepRace(race)
+    return race
+  }
+  const plain = run(false), windy = run(true)
+  assert.ok(windy.boats[0].finish > plain.boats[0].finish + 1, `${plain.boats[0].finish} ${windy.boats[0].finish}`)
+  assert.equal(windy.cond.wind, 'head')
+  assert.ok(windy.boats[0].events.some(e => e.wind === 'head'))
+})

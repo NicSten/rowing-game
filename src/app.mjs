@@ -204,7 +204,7 @@ function boatScreen() {
         ${S.derby ? `<p class="tiny derby">Derby rival this season: <b>${esc(S.derby.name)}</b>. Beat them and the whole squad's mood lifts; lose and it dips.${S.derby.won + S.derby.lost ? ` So far: won ${S.derby.won}, lost ${S.derby.lost}.` : ''}</p>` : ''}
         ${L.isHead(reg) ? '<p class="tiny">Head race: crews set off one at a time, 10 seconds apart, and race the clock. The quickest-looking crews start first.</p>' : ''}
         <div class="forecast"><span class="pill">Forecast: ${CONDITIONS.wind[reg.cond.wind]}</span><span class="pill">${CONDITIONS.water[reg.cond.water]}</span></div>
-        <p class="tiny muted">Forecasts are usually right. The wind can change on race day.</p>
+        <p class="tiny muted">Forecasts are usually right. The wind can change on race day, and now and then it swings round during the race itself.</p>
         <h3>Race plan</h3>
         <div class="plans">${Object.entries(PLANS).map(([k, p]) => `<label class="${club.plan === k ? 'on' : ''}"><input type="radio" name="plan" data-c="plan" value="${k}" ${club.plan === k ? 'checked' : ''}><b>${p.name}</b> <span class="tiny muted">${p.desc}</span></label>`).join('')}</div>
         <p style="margin-top:12px"><button class="primary" data-a="raceday" style="width:100%;font-size:17px">Race day →</button></p>

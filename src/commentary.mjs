@@ -1,6 +1,12 @@
 // Race commentary: watches the race state and produces short lines as it unfolds.
 import { COURSE, fmtTime, standing, adjDist, HEAD_SPEED } from './sim.mjs'
 
+const WIND_LINES = {
+  head: 'The wind has swung round into a headwind. Heads down!',
+  tail: 'A tailwind has picked up behind the crews. Fast water now.',
+  cross: 'A crosswind is blowing across the course. The coxes will be busy.',
+  calm: 'The wind has dropped away to nothing.',
+}
 const say = (r, lines) => lines[Math.floor(r * lines.length) % lines.length]
 
 export class Commentator {
@@ -44,6 +50,7 @@ export class Commentator {
         if (e.t === 0) { if (i === this.pi) this.add(e.text.startsWith('Feeling') ? 'Your crew look sharp on the start line.' : 'Your crew look a bit flat this morning.', i === this.pi && e.text.startsWith('Feeling') ? 'good' : 'bad'); continue }
         if (e.text === 'Steered off line') this.add(i === this.pi ? 'Your cox has drifted off line. That costs a few metres.' : `${this.nm(i)} wander off their line.`, i === this.pi ? 'bad' : '')
         else if (e.text === 'Power 10!') this.add(i === this.pi ? 'Power 10 from your cox. The boat lifts!' : `${this.nm(i)} go for a Power 10${Math.abs(pl - myPlace) === 1 ? ' right beside you' : ''}.`, i === this.pi ? 'good' : '')
+        else if (e.wind) { if (i !== this.pi) continue; const w = e.wind; this.add(WIND_LINES[w] || 'The wind has changed.', w === 'tail' ? 'good' : w === 'calm' ? '' : 'bad') }
         else if (e.text.startsWith('Captain')) this.add(i === this.pi ? 'Your captain rallies the crew at halfway.' : `${this.nm(i)}'s captain is roaring at them.`, i === this.pi ? 'good' : '')
       }
     })
