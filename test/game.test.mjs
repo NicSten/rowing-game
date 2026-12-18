@@ -1,0 +1,92 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { rng, makeRower, makeCox, resetIds } from '../src/data.mjs'
+import { analyze, predict, runRace, createRace, stepRace, callPower10 } from '../src/sim.mjs'
+import * as L from '../src/league.mjs'
+
+const calm = { wind: 'calm', water: 'flat', prestige: 1 }
+function crew(seed, tweak = () => {}) {
+  resetIds(1)
+  const r = rng(seed)
+  const rowers = Array.from({ length: 8 }, () => ({ ...makeRower(r), trait: 'lone', power: 60, technique: 60, endurance: 60, weight: 85 }))
+  const cox = { ...makeCox(r), trait: 'steady', steering: 70, calls: 70, weight: 55 }
+  const b = { name: 'T', short: 'T', color: '#000', plan: 'even', rowers, cox }
+  tweak(b)
+  return b
+}
+
+test('same seed gives the same race', () => {
+  const s1 = L.newGame(7), s2 = L.newGame(7)
+  const r1 = runRace(L.allClubs(s1).slice(1).map(c => L.boatOf(s1, c)), calm, 99)
+  const r2 = runRace(L.allClubs(s2).slice(1).map(c => L.boatOf(s2, c)), calm, 99)
+  assert.deepEqual(r1.boats.map(b => b.finish), r2.boats.map(b => b.finish))
+})
+
+test('race times look like an eight', () => {
+  const s = L.newGame(3)
+  for (const c of s.clubs) {
+    const t = predict(L.boatOf(s, c), calm)
+    assert.ok(t > 320 && t < 400, `${c.name} ${t}`)
+  }
+})
+
+test('a Metronome at stroke helps, elsewhere it does not', () => {
+  const base = predict(crew(1), calm)
+  const atStroke = predict(crew(1, b => { b.rowers[7].trait = 'metronome' }), calm)
+  const atBow = predict(crew(1, b => { b.rowers[0].trait = 'metronome' }), calm)
+  assert.ok(atStroke < base - 0.5)
+  assert.equal(atBow, base)
+})
+
+test('Big Engine wants the engine room', () => {
+  const mid = predict(crew(1, b => { b.rowers[4].trait = 'engine' }), calm)
+  const bow = predict(crew(1, b => { b.rowers[0].trait = 'engine' }), calm)
+  assert.ok(mid < bow)
+})
+
+test('a Veteran beside a Rookie removes big-regatta nerves', () => {
+  const big = { ...calm, prestige: 3 }
+  const alone = crew(1, b => { b.rowers[3].trait = 'rookie'; b.rowers[0].trait = 'veteran' })
+  const mentored = crew(1, b => { b.rowers[3].trait = 'rookie'; b.rowers[4].trait = 'veteran' })
+  assert.ok(analyze(alone, big).notes.some(n => /nervous/.test(n.text)))
+  assert.ok(predict(mentored, big) < predict(alone, big))
+})
+
+test('two Hotheads side by side cost chemistry', () => {
+  const a = analyze(crew(1, b => { b.rowers[2].trait = 'hothead'; b.rowers[3].trait = 'hothead'; b.rowers[2].trait = 'hothead' }), calm)
+  assert.ok(a.chem < 0)
+})
+
+test('a Stormrider likes a headwind and a Closer finishes fast', () => {
+  const head = { ...calm, wind: 'head' }
+  assert.ok(predict(crew(1, b => b.rowers.forEach(p => p.trait = 'storm')), head) < predict(crew(1), head))
+  const race = runRace([{ ...crew(1, b => b.rowers.forEach(p => p.trait = 'closer')), isPlayer: true }, { ...crew(1), isPlayer: true }], calm, 1, { noise: false })
+  const [c, n] = race.boats
+  assert.ok(c.finish - c.splits[1500] < n.finish - n.splits[1500])
+})
+
+test('Power 10 speeds the boat up', () => {
+  const race = createRace([{ ...crew(1), isPlayer: true }, { ...crew(1), isPlayer: true }], calm, 1, { noise: false })
+  while (race.boats[0].dist < 800) stepRace(race)
+  callPower10(race, 0)
+  for (let i = 0; i < 40; i++) stepRace(race)
+  assert.ok(race.boats[0].dist > race.boats[1].dist + 2)
+})
+
+test('AI clubs stay under the cap and a full season plays out', () => {
+  const s = L.newGame(11)
+  for (const c of s.clubs) assert.ok(L.payroll(s, c) <= L.CAP, c.name)
+  const pool = s.draftPool.map(id => s.people[id])
+  L.toggleDraft(s, pool.find(p => p.kind === 'cox').id)
+  for (const p of pool.filter(p => p.kind === 'rower').sort((a, b) => a.salary - b.salary).slice(0, 9)) L.toggleDraft(s, p.id)
+  assert.ok(L.finishDraft(s))
+  for (let w = 0; w < 6; w++) {
+    const { cond, seed, boats } = L.prepareRace(s)
+    L.applyResults(s, runRace(boats, cond, seed))
+  }
+  assert.equal(s.phase, 'done')
+  const total = Object.values(s.standings).reduce((a, b) => a + b, 0)
+  assert.equal(total, L.POINTS.reduce((a, b) => a + b) * 7)
+  L.newSeason(s)
+  assert.equal(s.season, 2)
+})

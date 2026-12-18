@@ -1,0 +1,320 @@
+// Season, clubs, training, transfers and standings.
+import { rng, pick, between, clamp, makeRower, makeCox, resetIds, peekId, CLUBS, salary, overall } from './data.mjs'
+import { predict, PLANS } from './sim.mjs'
+
+export const CAP = 90000
+export const MAX_ROWERS = 10
+export const POINTS = [10, 8, 6, 5, 4, 3, 2, 1]
+export const TRAINING = {
+  power: { name: 'Power', desc: 'Weights and hard pieces', fresh: -16 },
+  technique: { name: 'Technique', desc: 'Drills at low rate', fresh: -8 },
+  endurance: { name: 'Endurance', desc: 'Long steady miles', fresh: -12 },
+  rest: { name: 'Rest', desc: 'Recover', fresh: 30 },
+}
+const REGATTAS = [
+  ['Spring Head', 1], ['Millpond Cup', 1], ["Ferryman's Sprints", 2],
+  ['Lakemoor Regatta', 2], ['Kingsreach Regatta', 3], ['League Championship', 3],
+]
+
+function rollCond(r) {
+  const x = r()
+  const wind = x < 0.35 ? 'calm' : x < 0.6 ? 'head' : x < 0.8 ? 'tail' : 'cross'
+  return { wind, water: r() < 0.6 ? 'flat' : 'chop' }
+}
+
+export function newGame(seed = Date.now() % 1e9, clubName = 'Your Club') {
+  resetIds(1)
+  const r = rng(seed)
+  const people = {}
+  const add = p => (people[p.id] = p, p.id)
+  const draftPool = []
+  for (let i = 0; i < 34; i++) draftPool.push(add(makeRower(r)))
+  for (let i = 0; i < 8; i++) draftPool.push(add(makeCox(r)))
+  const state = {
+    version: 1, seed, season: 1, week: 0, phase: 'draft', rngCount: 0,
+    people, draftPool, market: [],
+    player: { name: clubName || 'Your Club', short: 'YOU', color: '#1565c0', roster: [], seats: [], cox: null, plan: 'even', training: {}, isPlayer: true },
+    clubs: [], regattas: [], standings: {}, log: [], nextId: 0,
+  }
+  CLUBS.forEach((c, ci) => {
+    const pool = []
+    for (let i = 0; i < 22; i++) pool.push(add(makeRower(r, ci % 3)))
+    const coxes = [0, 1, 2].map(() => add(makeCox(r, ci % 3)))
+    const club = { ...c, roster: [], seats: [], cox: null, plan: pick(r, Object.keys(PLANS)), training: {}, level: ci % 3 }
+    aiDraft(state, club, pool, coxes, CAP - 9000 + ci * 1500)
+    state.clubs.push(club)
+  })
+  state.regattas = REGATTAS.map(([name, prestige]) => ({ name, prestige, cond: rollCond(r), results: null }))
+  state.standings = Object.fromEntries([state.player, ...state.clubs].map(c => [c.short, 0]))
+  state.nextId = peekId()
+  return state
+}
+
+const rnd = state => rng((state.seed + 7919 * ++state.rngCount) >>> 0)
+const P = (state, id) => state.people[id]
+export const payroll = (state, club) => [...club.roster, club.cox].filter(Boolean).reduce((a, id) => a + P(state, id).salary, 0)
+export const allClubs = state => [state.player, ...state.clubs]
+
+function aiDraft(state, club, pool, coxes, cap) {
+  const cxs = coxes.map(id => state.people[id]).sort((a, b) => a.salary - b.salary)
+  let cox = cxs[0]
+  club.cox = cox.id
+  const rowers = pool.map(id => state.people[id]).sort((a, b) => a.salary - b.salary)
+  club.roster = rowers.slice(0, 9).map(p => p.id)
+  // spend what's left upgrading the weakest seat
+  for (let k = 0; k < 30; k++) {
+    const mine = club.roster.map(id => state.people[id]).sort((a, b) => overall(a) - overall(b))
+    const spare = cap - cox.salary - mine.reduce((a, p) => a + p.salary, 0)
+    const worst = mine[0]
+    const up = rowers.filter(p => !club.roster.includes(p.id) && overall(p) > overall(worst) && p.salary <= worst.salary + spare)
+      .sort((a, b) => overall(b) - overall(a))[0]
+    if (!up) break
+    club.roster = club.roster.map(id => id === worst.id ? up.id : id)
+  }
+  const left = cap - payroll(state, club) + cox.salary
+  cox = cxs.filter(c => c.salary <= left).sort((a, b) => overall(b) - overall(a))[0] || cox
+  club.cox = cox.id
+  club.seats = club.roster.slice(0, 8)
+  optimizeSeats(state, club, { wind: 'calm', water: 'flat', prestige: 1 }, 80)
+}
+
+export function boatOf(state, club) {
+  return {
+    name: club.name, short: club.short, color: club.color, plan: club.plan, isPlayer: !!club.isPlayer,
+    rowers: club.seats.map(id => P(state, id)), cox: P(state, club.cox),
+  }
+}
+
+// Coach's quick lineup: stroke = best rhythm, engine room = power, bow pair = technique.
+export function suggestSeats(state, club) {
+  const avail = club.roster.map(id => P(state, id)).sort((a, b) => score(b) - score(a)).slice(0, 8)
+  function score(p) { return overall(p) * (0.6 + 0.4 * p.fresh / 100) }
+  const take = f => { avail.sort((a, b) => f(b) - f(a)); return avail.shift() }
+  const seats = new Array(8)
+  seats[7] = take(p => p.technique + (p.trait === 'metronome' ? 15 : 0) + (p.trait === 'diva' ? 10 : 0))
+  seats[6] = take(p => p.technique)
+  for (const s of [3, 4, 2, 5]) seats[s] = take(p => p.power + (p.trait === 'engine' ? 10 : 0))
+  seats[0] = take(p => p.technique); seats[1] = take(p => p.technique)
+  club.seats = seats.map(p => p.id)
+}
+
+export function optimizeSeats(state, club, cond, iters = 60) {
+  const r = rng(club.roster.reduce((a, b) => a * 31 + b, 7) >>> 0)
+  if (club.seats.length !== 8) suggestSeats(state, club)
+  let best = predict(boatOf(state, club), cond)
+  const bench = () => club.roster.filter(id => !club.seats.includes(id))
+  for (let k = 0; k < iters; k++) {
+    const seats = club.seats.slice()
+    const b = bench()
+    if (b.length && r() < 0.3) seats[Math.floor(r() * 8)] = pick(r, b)
+    else { const i = Math.floor(r() * 8), j = Math.floor(r() * 8);[seats[i], seats[j]] = [seats[j], seats[i]] }
+    const old = club.seats; club.seats = seats
+    const t = predict(boatOf(state, club), cond)
+    if (t < best) best = t; else club.seats = old
+  }
+  return best
+}
+
+export function lineupProblems(state, club) {
+  const out = []
+  const rowers = club.roster.filter(id => P(state, id).kind === 'rower')
+  if (rowers.length < 8) out.push(`You need at least 8 rowers (you have ${rowers.length}).`)
+  if (rowers.length > MAX_ROWERS) out.push(`You can carry at most ${MAX_ROWERS} rowers.`)
+  if (!club.cox) out.push('You need a cox.')
+  if (club.seats.filter(Boolean).length < 8 && rowers.length >= 8) out.push('Fill all 8 seats.')
+  return out
+}
+
+// ---- Draft ----
+export function toggleDraft(state, id) {
+  const p = P(state, id), club = state.player
+  if (p.kind === 'cox') { club.cox = club.cox === id ? null : id; return }
+  const i = club.roster.indexOf(id)
+  if (i >= 0) club.roster.splice(i, 1)
+  else if (club.roster.length < MAX_ROWERS) club.roster.push(id)
+}
+export function finishDraft(state) {
+  const club = state.player
+  if (lineupProblems(state, { ...club, seats: [1, 2, 3, 4, 5, 6, 7, 8] }).length || payroll(state, club) > CAP) return false
+  suggestSeats(state, club)
+  state.draftPool = state.draftPool.filter(id => !club.roster.includes(id) && id !== club.cox)
+  state.market = state.draftPool.slice()
+  refreshMarket(state)
+  state.phase = 'week'
+  state.log.unshift(`Season ${state.season}: ${club.name} is on the water. First up: ${state.regattas[0].name}.`)
+  return true
+}
+
+// ---- Market ----
+export function refreshMarket(state) {
+  const r = rnd(state)
+  resetIds(state.nextId)
+  const keep = state.market.filter(() => r() < 0.4).slice(0, 4)
+  const lv = state.week * 2 + (state.season - 1) * 4
+  while (keep.length < 8) {
+    const p = keep.length < 7 ? makeRower(r, lv) : makeCox(r, lv)
+    state.people[p.id] = p; keep.push(p.id)
+  }
+  state.nextId = peekId()
+  state.market = keep
+}
+export function sign(state, id) {
+  const club = state.player, p = P(state, id)
+  if (!state.market.includes(id)) return 'Not on the market.'
+  if (p.kind === 'cox') {
+    const old = club.cox ? P(state, club.cox).salary : 0
+    if (payroll(state, club) - old + p.salary > CAP) return 'That would put you over the salary cap.'
+    if (club.cox) state.market.push(club.cox)
+    club.cox = id
+  } else {
+    if (club.roster.length >= MAX_ROWERS) return `Your squad is full (${MAX_ROWERS} rowers). Release someone first.`
+    if (payroll(state, club) + p.salary > CAP) return 'That would put you over the salary cap.'
+    club.roster.push(id)
+  }
+  state.market = state.market.filter(x => x !== id)
+  state.log.unshift(`Signed ${p.name}.`)
+  return null
+}
+export function release(state, id) {
+  const club = state.player, p = P(state, id)
+  if (p.kind === 'cox') return 'Sign a new cox to replace them instead.'
+  if (club.roster.length <= 8) return 'You need at least 8 rowers.'
+  club.roster = club.roster.filter(x => x !== id)
+  const si = club.seats.indexOf(id)
+  if (si >= 0) club.seats[si] = club.roster.find(x => !club.seats.includes(x))
+  delete club.training[id]
+  state.market.push(id)
+  state.log.unshift(`Released ${p.name}.`)
+  return null
+}
+
+// ---- The week before a regatta ----
+export function swapSeats(club, a, b) {
+  // a and b are rower ids; either may be on the bench
+  const ia = club.seats.indexOf(a), ib = club.seats.indexOf(b)
+  if (ia >= 0 && ib >= 0) [club.seats[ia], club.seats[ib]] = [b, a]
+  else if (ia >= 0) club.seats[ia] = b
+  else if (ib >= 0) club.seats[ib] = a
+}
+
+export function raceCond(state) {
+  const reg = state.regattas[state.week]
+  return { ...reg.cond, prestige: reg.prestige }
+}
+
+// Race day: forecast may shift, AIs pick their lineup.
+export function prepareRace(state) {
+  const r = rnd(state)
+  const reg = state.regattas[state.week]
+  if (r() < 0.25) { const c = rollCond(r); reg.cond.wind = c.wind; reg.changed = true }
+  const cond = raceCond(state)
+  for (const c of state.clubs) {
+    optimizeSeats(state, c, cond, 25 + c.level * 10)
+    c.plan = pick(r, Object.keys(PLANS))
+  }
+  return { cond, seed: Math.floor(r() * 1e9), boats: allClubs(state).map(c => boatOf(state, c)) }
+}
+
+export function applyResults(state, race) {
+  const reg = state.regattas[state.week]
+  const order = race.boats.slice().sort((a, b) => a.finish - b.finish)
+  const mult = reg.name === 'League Championship' ? 2 : 1
+  reg.results = order.map((s, i) => ({ short: s.boat.short, name: s.boat.name, time: s.finish, points: POINTS[i] * mult, splits: s.splits }))
+  for (const res of reg.results) state.standings[res.short] += res.points
+  const pIdx = order.findIndex(s => s.boat.isPlayer)
+  const delta = [10, 6, 3, 0, -3, -5, -7, -10][pIdx]
+  const club = state.player
+  const hasJoker = club.seats.some(id => P(state, id).trait === 'joker')
+  for (const id of club.roster) {
+    const p = P(state, id)
+    let d = delta
+    if (d < 0 && hasJoker) d = Math.round(d / 2)
+    if (p.trait === 'hothead') d *= 2
+    p.morale = clamp(p.morale + d, 0, 100)
+    if (club.seats.includes(id)) p.fresh = clamp(p.fresh - 12, 0, 100)
+  }
+  // AI crews tire a little too
+  for (const c of state.clubs) for (const id of c.seats) { const p = P(state, id); p.fresh = clamp(p.fresh - 12, 0, 100) }
+  state.log.unshift(`${reg.name}: ${club.name} finished ${ordinal(pIdx + 1)} (+${reg.results[pIdx].points} pts).`)
+  state.week++
+  if (state.week >= state.regattas.length) { state.phase = 'done'; return }
+  weekly(state)
+}
+
+export function weekly(state) {
+  const r = rnd(state)
+  const club = state.player
+  const coxT = club.cox && P(state, club.cox).trait
+  const notes = []
+  for (const id of club.roster) {
+    const p = P(state, id)
+    const seated = club.seats.includes(id)
+    const plan = club.training[id] || (seated ? 'technique' : 'rest')
+    const t = TRAINING[plan]
+    const gain = () => (r() < 0.75 ? 1 : 0) + (r() < 0.35 ? 1 : 0) + (r() < 0.12 ? 1 : 0)
+    let g = 0
+    if (plan !== 'rest') {
+      g = gain() * (p.trait === 'rookie' ? 2 : 1) * (p.age > 32 ? 0.5 : 1)
+      g = Math.round(g * (0.5 + p.fresh / 200))
+      p[plan] = clamp(p[plan] + g, 1, 99)
+    }
+    let f = t.fresh
+    if (f > 0 && p.trait === 'veteran') f = Math.round(f * 0.6)
+    p.fresh = clamp(p.fresh + f + 15, 0, 100)
+    if (p.trait === 'diva' && club.seats.indexOf(id) !== 7) { p.morale = clamp(p.morale - 15, 0, 100); notes.push(`${p.name} is sulking about not being at stroke.`) }
+    if (coxT === 'motivator') p.morale = clamp(p.morale + 8, 0, 100)
+    p.morale = Math.round(p.morale + (65 - p.morale) * 0.1)
+    if (g > 0) notes.push(`${p.name} +${g} ${plan}.`)
+  }
+  const cox = club.cox && P(state, club.cox)
+  if (cox) cox.fresh = 100
+  // AI clubs train and occasionally shop
+  for (const c of state.clubs) {
+    for (const id of c.roster) {
+      const p = P(state, id)
+      const k = pick(r, ['power', 'technique', 'endurance'])
+      if (r() < 0.45 + c.level * 0.1) p[k] = clamp(p[k] + 1 + (p.trait === 'rookie' ? 1 : 0), 1, 99)
+      p.fresh = clamp(p.fresh + 20, 0, 100)
+    }
+    if (r() < 0.35) aiShop(state, c, r)
+  }
+  refreshMarket(state)
+  state.lastWeek = notes
+}
+
+function aiShop(state, c, r) {
+  const worst = c.roster.map(id => P(state, id)).sort((a, b) => overall(a) - overall(b))[0]
+  const room = CAP - payroll(state, c) + worst.salary
+  const cand = state.market.map(id => P(state, id)).filter(p => p.kind === 'rower' && p.salary <= room && overall(p) > overall(worst) + 3)
+  if (!cand.length) return
+  const p = pick(r, cand)
+  c.roster = c.roster.filter(x => x !== worst.id).concat(p.id)
+  c.seats = c.seats.map(x => x === worst.id ? p.id : x)
+  state.market = state.market.filter(x => x !== p.id).concat(worst.id)
+  state.log.unshift(`${c.name} signed ${p.name} and let ${worst.name} go.`)
+}
+
+export function newSeason(state) {
+  state.season++
+  state.week = 0
+  state.phase = 'week'
+  const r = rnd(state)
+  for (const p of Object.values(state.people)) {
+    p.age++
+    if (p.age > 33) for (const k of ['power', 'endurance']) if (p[k]) p[k] = clamp(p[k] - between(r, 0, 2), 1, 99)
+    if (p.trait === 'rookie' && p.age > 22) p.trait = pick(r, ['closer', 'joker', 'metronome', 'storm', 'captain', 'diesel'])
+    p.fresh = 100
+    p.salary = salary(p)
+  }
+  for (const c of state.clubs) c.level++
+  state.regattas = REGATTAS.map(([name, prestige]) => ({ name, prestige, cond: rollCond(r), results: null }))
+  state.standings = Object.fromEntries(allClubs(state).map(c => [c.short, 0]))
+  refreshMarket(state)
+  state.log.unshift(`Season ${state.season} begins.`)
+}
+
+export function table(state) {
+  return allClubs(state).map(c => ({ short: c.short, name: c.name, color: c.color, pts: state.standings[c.short], isPlayer: !!c.isPlayer }))
+    .sort((a, b) => b.pts - a.pts)
+}
+export const ordinal = n => n + (['th', 'st', 'nd', 'rd'][(n % 100 - 20) % 10] || ['th', 'st', 'nd', 'rd'][n % 100] || 'th')

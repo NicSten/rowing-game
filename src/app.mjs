@@ -1,0 +1,321 @@
+import { TRAITS, COX_TRAITS, SEAT_NAMES, overall } from './data.mjs'
+import { analyze, predict, PLANS, CONDITIONS, createRace, fmtTime } from './sim.mjs'
+import * as L from './league.mjs'
+import { RaceView } from './race-view.mjs'
+
+const KEY = 'swing-league-save-v1'
+let S = load()
+const ui = { tab: 'boat', sel: null, draftKind: 'rower', draftSort: 'overall', race: null, help: false }
+const $ = s => document.querySelector(s)
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
+const money = n => '$' + (n / 1000).toFixed(1) + 'k'
+const first = p => p.name.split(' ')[0]
+
+function load() { try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.version === 1) return s } catch { } return null }
+function save() { if (S) localStorage.setItem(KEY, JSON.stringify(S)) }
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 2600) }
+
+// ---------- pieces ----------
+function traitTag(p, full = true) {
+  const t = p.kind === 'cox' ? COX_TRAITS[p.trait] : TRAITS[p.trait]
+  const color = t.color || '#0e2a47'
+  return `<div class="trait"><b style="background:${color}">${t.tag}</b>${t.name}</div>` +
+    (full ? `<div class="pk p">+ ${esc(t.perk)}</div><div class="pk q">− ${esc(t.quirk)}</div>` : '')
+}
+function stat(label, v, cls = '') { return `<span>${label}</span><i><u class="${cls}" style="width:${v}%"></u></i><span>${v}</span>` }
+function personCard(p, { picked, sel, compact, action = 'pick', extra = '' } = {}) {
+  const st = p.kind === 'cox'
+    ? stat('St', p.steering) + stat('Ca', p.calls)
+    : stat('Pw', p.power) + stat('Te', p.technique) + stat('En', p.endurance)
+  const cond = compact ? stat('Fr', Math.round(p.fresh), 'f') + stat('Md', Math.round(p.morale), 'm') : ''
+  return `<button class="person${picked ? ' picked' : ''}${sel ? ' sel' : ''}" data-a="${action}" data-id="${p.id}">
+    <div class="nm">${esc(p.name)}</div><div class="sal">${money(p.salary)}</div>
+    ${traitTag(p, !compact)}
+    <div class="tiny muted">${p.kind === 'cox' ? 'Cox' : 'Rower'} · ${p.weight} kg · age ${p.age} · OVR ${overall(p)}</div>
+    <div class="stats">${st}${cond}</div>${extra}</button>`
+}
+function capBar(club) {
+  const pay = L.payroll(S, club)
+  return `<div class="bar"><span>Payroll <b>${money(pay)}</b> of ${money(L.CAP)}</span>
+    <div class="capbar"><u class="${pay > L.CAP ? 'over' : ''}" style="width:${Math.min(100, pay / L.CAP * 100)}%"></u></div>
+    <span class="${pay > L.CAP ? 'bad' : 'muted'}">${money(L.CAP - pay)} left</span></div>`
+}
+const condText = c => `${CONDITIONS.wind[c.wind]} · ${CONDITIONS.water[c.water]}`
+const prestigeText = n => ['', 'Club regatta', 'Big regatta', 'Major regatta'][n]
+
+// ---------- header ----------
+function header() {
+  if (!S) { $('#top').innerHTML = `<div class="row"><div class="brand">SWING <span>LEAGUE</span></div></div>`; return }
+  const reg = S.regattas[S.week]
+  const tabs = S.phase === 'draft' ? [] : [['boat', 'Boat'], ['squad', 'Squad & training'], ['market', 'Market'], ['league', 'League'], ['help', 'How to play']]
+  $('#top').innerHTML = `<div class="row"><div class="brand">SWING <span>LEAGUE</span></div>
+    <div class="meta">${esc(S.player.name)} · Season ${S.season}${reg && S.phase !== 'draft' ? ' · Next: ' + esc(reg.name) : ''}</div>
+    <div class="spacer"></div><button class="ghost small" data-a="newgame">New game</button></div>
+    <nav>${tabs.map(([k, n]) => `<button class="${ui.tab === k && !ui.race ? 'on' : ''}" data-a="tab" data-tab="${k}">${n}</button>`).join('')}</nav>`
+}
+
+// ---------- screens ----------
+function render() {
+  header()
+  const app = $('#app')
+  if (!S) return app.innerHTML = startScreen()
+  if (ui.race) return
+  if (S.phase === 'draft') return app.innerHTML = draftScreen()
+  if (ui.results) return app.innerHTML = resultsScreen()
+  if (S.phase === 'done') return app.innerHTML = seasonEnd()
+  app.innerHTML = { boat: boatScreen, squad: squadScreen, market: marketScreen, league: leagueScreen, help: helpScreen }[ui.tab]()
+}
+
+function startScreen() {
+  return `<div class="panel" style="max-width:640px;margin:30px auto">
+    <h2>Build an eight. Find the swing. Win the season.</h2>
+    <p>Sign 8 rowers and a cox under the salary cap. Every rower has a personality with a perk and a quirk, so who sits next to whom matters.
+    Then race six regattas against seven rival clubs, training and trading between races.</p>
+    <p><label>Club name <input id="clubname" maxlength="24" value="Riverbend RC"></label></p>
+    <button class="primary" data-a="start">Start the draft</button></div>`
+}
+
+function draftScreen() {
+  const club = S.player
+  const pool = S.draftPool.map(id => S.people[id]).filter(p => p.kind === ui.draftKind)
+  const sorters = { overall: (a, b) => overall(b) - overall(a), salary: (a, b) => a.salary - b.salary, power: (a, b) => (b.power || 0) - (a.power || 0), technique: (a, b) => (b.technique || 0) - (a.technique || 0), trait: (a, b) => a.trait.localeCompare(b.trait) }
+  pool.sort(sorters[ui.draftSort])
+  const n = club.roster.length, probs = L.lineupProblems(S, { ...club, seats: [1, 2, 3, 4, 5, 6, 7, 8] })
+  if (L.payroll(S, club) > L.CAP) probs.push('You are over the salary cap.')
+  return `<div class="panel"><h2>The draft</h2>
+    <p class="muted">Pick 8 to 10 rowers and 1 cox. Spare rowers let you rest people between regattas. Stay under the cap.</p>
+    ${capBar(club)}
+    <div class="bar" style="margin-top:10px">
+      <span class="pill">Rowers ${n} / 8–${L.MAX_ROWERS}</span><span class="pill">Cox ${club.cox ? 1 : 0} / 1</span>
+      <button class="small ${ui.draftKind === 'rower' ? 'primary' : ''}" data-a="dkind" data-k="rower">Rowers</button>
+      <button class="small ${ui.draftKind === 'cox' ? 'primary' : ''}" data-a="dkind" data-k="cox">Coxes</button>
+      <label class="tiny">Sort <select data-c="dsort">${Object.keys(sorters).map(k => `<option ${k === ui.draftSort ? 'selected' : ''}>${k}</option>`).join('')}</select></label>
+      <button class="small" data-a="quickpick">Quick pick for me</button>
+      <div class="spacer" style="flex:1"></div>
+      <button class="primary" data-a="finishdraft" ${probs.length ? 'disabled' : ''}>Done, to the boathouse</button>
+    </div>
+    ${probs.length ? `<p class="tiny bad">${probs.join(' ')}</p>` : ''}
+  </div>
+  <div class="cards">${pool.map(p => personCard(p, { picked: club.roster.includes(p.id) || club.cox === p.id, action: 'draft' })).join('')}</div>`
+}
+
+function boatScreen() {
+  const club = S.player, cond = L.raceCond(S), reg = S.regattas[S.week]
+  const boat = L.boatOf(S, club), a = analyze(boat, cond)
+  const seats = club.seats.map(id => S.people[id])
+  const cox = S.people[club.cox]
+  let html = `<div class="seat"><div class="lbl"><b>Cox</b>steers</div>${personCard(cox, { compact: true, action: 'tab-market' })}</div>`
+  for (let s = 8; s >= 1; s--) {
+    const p = seats[s - 1]
+    html += `<div class="seat"><div class="lbl"><b>${s}</b>${SEAT_NAMES[s]}</div>${personCard(p, { compact: true, sel: ui.sel === p.id })}</div>`
+    if (s > 1) {
+      const pr = a.pairs[s - 2]
+      const cls = pr.score > 0 ? 'pos' : pr.score < 0 ? 'neg' : ''
+      html += `<div class="link ${cls}">${pr.score ? (pr.score > 0 ? '+' : '') + pr.score + ' ' + esc(pr.why.join(', ')) : '<span class="muted">no chemistry</span>'}</div>`
+    }
+  }
+  const bench = club.roster.filter(id => !club.seats.includes(id)).map(id => S.people[id])
+  const field = L.allClubs(S).map(c => ({ c, t: predict(L.boatOf(S, c), cond) })).sort((x, y) => x.t - y.t)
+  const mine = field.findIndex(f => f.c.isPlayer)
+  const good = a.notes.filter(n => n.good), bad = a.notes.filter(n => !n.good)
+  return `<div class="grid2"><div class="panel">
+      <div class="bar"><h2 style="flex:1">Your eight</h2><button class="small" data-a="suggest">Coach's lineup</button></div>
+      <p class="tiny muted">Tap a rower, then tap another seat or a bench rower to swap them. The lines between seats show crew chemistry.</p>
+      <div class="boat">${html}</div>
+      <div class="bench"><h3>Bench</h3>${bench.length ? `<div class="cards">${bench.map(p => personCard(p, { compact: true, sel: ui.sel === p.id })).join('')}</div>` : '<p class="muted tiny">Nobody on the bench. Sign a spare in the Market so you can rest people.</p>'}</div>
+    </div>
+    <div>
+      <div class="panel"><h2>${esc(reg.name)}</h2>
+        <div class="tiny muted">Race ${S.week + 1} of ${S.regattas.length} · ${prestigeText(reg.prestige)}${reg.name === 'League Championship' ? ' · double points' : ''}</div>
+        <div class="forecast"><span class="pill">Forecast: ${CONDITIONS.wind[reg.cond.wind]}</span><span class="pill">${CONDITIONS.water[reg.cond.water]}</span></div>
+        <p class="tiny muted">Forecasts are usually right. The wind can change on race day.</p>
+        <h3>Race plan</h3>
+        <div class="plans">${Object.entries(PLANS).map(([k, p]) => `<label class="${club.plan === k ? 'on' : ''}"><input type="radio" name="plan" data-c="plan" value="${k}" ${club.plan === k ? 'checked' : ''}><b>${p.name}</b> <span class="tiny muted">${p.desc}</span></label>`).join('')}</div>
+        <p style="margin-top:12px"><button class="primary" data-a="raceday" style="width:100%;font-size:17px">Race day →</button></p>
+      </div>
+      <div class="panel"><h3>Crew report</h3>
+        <div class="tiny">Chemistry <b class="${a.chem >= 0 ? 'good' : 'bad'}">${a.chem > 0 ? '+' : ''}${a.chem}</b> · Rhythm <b>${Math.round(a.rhythm)}</b> · Set <b>${Math.round(a.set)}</b> · Boat ${Math.round(a.mass)} kg</div>
+        ${good.length ? `<ul class="notes good tiny">${good.map(n => `<li>${esc(n.who)}: ${esc(n.text)}</li>`).join('')}</ul>` : ''}
+        ${bad.length ? `<ul class="notes bad tiny">${bad.map(n => `<li>${esc(n.who)}: ${esc(n.text)}</li>`).join('')}</ul>` : ''}
+        <h3>Predicted times in these conditions</h3>
+        <p class="tiny muted">Rivals will reshuffle their lineups on race day, and nobody rows exactly to form.</p>
+        <table class="predict">${field.map((f, i) => `<tr class="${f.c.isPlayer ? 'me' : ''}"><td>${i + 1}</td><td><span class="dot" style="background:${f.c.color}"></span>${esc(f.c.name)}</td><td>${fmtTime(f.t)}</td><td class="muted">${i === mine ? '' : (f.t > field[mine].t ? '+' : '') + (f.t - field[mine].t).toFixed(1)}</td></tr>`).join('')}</table>
+      </div>
+      <div class="panel">${capBar(club)}</div>
+    </div></div>`
+}
+
+function squadScreen() {
+  const club = S.player
+  const rows = club.roster.map(id => S.people[id]).sort((a, b) => club.seats.indexOf(b.id) - club.seats.indexOf(a.id))
+  const meter = (v, c) => `<span class="meter"><u style="width:${v}%;background:${c}"></u></span> ${Math.round(v)}`
+  return `<div class="panel"><h2>Squad & training</h2>
+    <p class="tiny muted">Pick each rower's training for this week. Hard work builds stats but costs freshness, and tired rowers start races with less in the tank. Rest brings them back. Rookies learn twice as fast; Veterans recover slowly.</p>
+    ${capBar(club)}
+    <div class="scroll"><table class="list"><tr><th>Rower</th><th>Seat</th><th>Personality</th><th>Pw</th><th>Te</th><th>En</th><th>Kg</th><th>Fresh</th><th>Mood</th><th>This week</th><th></th></tr>
+    ${rows.map(p => {
+      const si = club.seats.indexOf(p.id)
+      const tr = club.training[p.id] || (si >= 0 ? 'technique' : 'rest')
+      return `<tr><td><b>${esc(p.name)}</b><div class="tiny muted">${money(p.salary)} · age ${p.age}</div></td><td>${si >= 0 ? si + 1 : '<span class="muted">bench</span>'}</td>
+      <td>${traitTag(p, false)}</td><td>${p.power}</td><td>${p.technique}</td><td>${p.endurance}</td><td>${p.weight}</td>
+      <td>${meter(p.fresh, '#2a9d8f')}</td><td>${meter(p.morale, '#e3b021')}</td>
+      <td><select data-c="train" data-id="${p.id}">${Object.entries(L.TRAINING).map(([k, t]) => `<option value="${k}" ${k === tr ? 'selected' : ''}>${t.name}</option>`).join('')}</select></td>
+      <td><button class="small danger" data-a="release" data-id="${p.id}">Release</button></td></tr>`
+    }).join('')}</table></div>
+    ${S.lastWeek && S.lastWeek.length ? `<h3>Last week</h3><ul class="notes tiny">${S.lastWeek.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
+  </div>`
+}
+
+function marketScreen() {
+  const club = S.player
+  const list = S.market.map(id => S.people[id]).sort((a, b) => overall(b) - overall(a))
+  const cox = S.people[club.cox]
+  return `<div class="panel"><h2>Transfer market</h2>
+    <p class="tiny muted">New faces turn up every week, and rival clubs shop here too. Signing a cox replaces yours. Contracts are reset each new season, so improved rowers cost more next year. If you end up over the cap you can still race, but you can't sign anyone until you're back under.</p>
+    ${capBar(club)}<p class="tiny">Squad: ${club.roster.length} of ${L.MAX_ROWERS} rowers · Cox: ${esc(cox.name)} (${money(cox.salary)})</p></div>
+    <div class="cards">${list.map(p => personCard(p, { action: 'none', extra: `<div style="margin-top:6px"><span class="small primary" data-a="sign" data-id="${p.id}" role="button" style="display:inline-block;padding:3px 12px;border-radius:7px;background:var(--accent);color:#fff;font-weight:600">Sign</span></div>` })).join('')}</div>`
+}
+
+function leagueScreen() {
+  const t = L.table(S)
+  return `<div class="grid2"><div class="panel"><h2>Standings</h2>
+    <table class="list"><tr><th>#</th><th>Club</th><th>Points</th></tr>${t.map((r, i) => `<tr class="${r.isPlayer ? 'me' : ''}"><td>${i + 1}</td><td><span class="dot" style="background:${r.color}"></span>${esc(r.name)}</td><td>${r.pts}</td></tr>`).join('')}</table>
+    <p class="tiny muted">Points per race: ${L.POINTS.join(', ')}. The Championship counts double.</p></div>
+    <div class="panel"><h2>Season ${S.season}</h2>
+    <table class="list"><tr><th>Regatta</th><th>Conditions</th><th>Winner</th><th>You</th></tr>
+    ${S.regattas.map((r, i) => {
+      const me = r.results && r.results.findIndex(x => x.short === 'YOU')
+      return `<tr><td><b>${esc(r.name)}</b><div class="tiny muted">${prestigeText(r.prestige)}</div></td><td class="tiny">${i >= S.week ? 'Forecast: ' : ''}${condText(r.cond)}</td>
+      <td class="tiny">${r.results ? esc(r.results[0].name) + ' ' + fmtTime(r.results[0].time) : ''}</td><td class="tiny">${r.results ? L.ordinal(me + 1) + ' ' + fmtTime(r.results[me].time) : ''}</td></tr>`
+    }).join('')}</table>
+    <h3>News</h3><ul class="notes tiny">${S.log.slice(0, 14).map(l => `<li>${esc(l)}</li>`).join('')}</ul></div></div>`
+}
+
+function helpScreen() {
+  return `<div class="panel help"><h2>How to play</h2>
+  <p><b>The boat.</b> An eight has 8 rowers and a cox. Seat 8 is <b>stroke</b>: they set the rhythm, so put your best technician there. Seats 3 to 6 are the <b>engine room</b>, where power counts most. Seats 1 and 2, the <b>bow pair</b>, keep the boat level.</p>
+  <p><b>Speed</b> comes from power for the boat's weight, technique, the stroke's rhythm, and how well the crew matches (similar technique and weight make a better "set"). Mood and freshness scale everyone's power.</p>
+  <p><b>Chemistry.</b> Neighbours affect each other. A Joker gets on with anyone, a Veteran calms a Rookie, two Hotheads argue, and very different weights or styles side by side cost speed. The crew report shows every effect live as you shuffle seats.</p>
+  <p><b>Race day.</b> Pick a race plan. During the race you can call up to two <b>Power 10s</b> for a short surge. Every crew burns energy, and an empty crew fades badly at the end.</p>
+  <p><b>Between races.</b> Set training, rest tired rowers, and use the market. Prima Donnas sulk if they're not at stroke. Wind and water change who's good on the day.</p>
+  <h3>Personalities</h3><div class="traitgrid">${Object.values(TRAITS).map(t => `<div><div class="trait"><b style="background:${t.color}">${t.tag}</b>${t.name}</div><div class="pk p">+ ${t.perk}</div><div class="pk q">− ${t.quirk}</div></div>`).join('')}</div>
+  <h3>Coxes</h3><div class="traitgrid">${Object.values(COX_TRAITS).map(t => `<div><div class="trait"><b style="background:#0e2a47">${t.tag}</b>${t.name}</div><div class="pk p">+ ${t.perk}</div><div class="pk q">− ${t.quirk}</div></div>`).join('')}</div></div>`
+}
+
+function resultsScreen() {
+  const r = ui.results
+  const me = r.results.findIndex(x => x.short === 'YOU')
+  const win = r.results[0].time
+  return `<div class="panel" style="max-width:760px;margin:0 auto"><h2>${esc(r.name)} result</h2>
+    <div class="result-place ${me < 3 ? 'good' : me > 4 ? 'bad' : ''}">${L.ordinal(me + 1)} place · +${r.results[me].points} pts</div>
+    <p class="muted">${condText(r.cond)}${r.changed ? ' (the wind changed on race day)' : ''}</p>
+    <table class="list"><tr><th>#</th><th>Crew</th><th>500</th><th>1000</th><th>1500</th><th>Finish</th><th>Gap</th><th>Pts</th></tr>
+    ${r.results.map((x, i) => `<tr class="${x.short === 'YOU' ? 'me' : ''}"><td>${i + 1}</td><td>${esc(x.name)}</td><td>${fmtTime(x.splits[500])}</td><td>${fmtTime(x.splits[1000])}</td><td>${fmtTime(x.splits[1500])}</td><td><b>${fmtTime(x.time)}</b></td><td>${i ? '+' + (x.time - win).toFixed(1) : ''}</td><td>${x.points}</td></tr>`).join('')}</table>
+    ${S.lastWeek && S.lastWeek.length && S.phase !== 'done' ? `<h3>Training this week</h3><ul class="notes tiny">${S.lastWeek.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
+    <p><button class="primary" data-a="continue">${S.phase === 'done' ? 'See the final table' : 'Back to the boathouse'}</button></p></div>`
+}
+
+function seasonEnd() {
+  const t = L.table(S), me = t.findIndex(r => r.isPlayer)
+  return `<div class="panel" style="max-width:640px;margin:0 auto"><h2>Season ${S.season} is over</h2>
+    <div class="result-place ${me === 0 ? 'good' : ''}">${me === 0 ? 'League champions!' : 'You finished ' + L.ordinal(me + 1)}</div>
+    <table class="list">${t.map((r, i) => `<tr class="${r.isPlayer ? 'me' : ''}"><td>${i + 1}</td><td>${esc(r.name)}</td><td>${r.pts}</td></tr>`).join('')}</table>
+    <p>Next season everyone is a year older, Rookies grow up, and your rivals get stronger.</p>
+    <button class="primary" data-a="nextseason">Start season ${S.season + 1}</button></div>`
+}
+
+// ---------- race ----------
+function startRace() {
+  const probs = L.lineupProblems(S, S.player)
+  if (probs.length) return toast(probs[0])
+  const { cond, seed, boats } = L.prepareRace(S)
+  const race = createRace(boats, cond, seed)
+  const playerIdx = boats.findIndex(b => b.isPlayer)
+  const reg = S.regattas[S.week]
+  ui.race = true
+  header()
+  $('#app').innerHTML = `<div class="panel" style="padding:10px 14px"><b>${esc(reg.name)}</b> · ${condText(cond)}${reg.changed ? ' <span class="bad">(wind changed!)</span>' : ''} · ${PLANS[S.player.plan].name}</div>
+    <div class="race-wrap"><canvas id="race"></canvas>
+    <div class="race-ctl"><button class="p10" id="p10">Power 10</button><span id="p10n"></span><div class="spacer"></div>
+    <span class="tiny">Speed</span>${[2, 6, 15, 40].map(x => `<button class="small" data-spd="${x}">${x}×</button>`).join('')}<button class="small" id="skip">Skip to finish</button></div></div>`
+  const view = new RaceView($('#race'), race, playerIdx, {
+    onEnd: () => {
+      L.applyResults(S, race)
+      ui.results = { ...S.regattas[S.week - 1], cond, changed: reg.changed }
+      ui.race = false
+      save(); render(); try { window.scrollTo(0, 0) } catch { }
+    },
+  })
+  const p10n = () => $('#p10n').textContent = `${race.boats[playerIdx].p10Left} left`
+  p10n()
+  $('#p10').onclick = () => { if (view.power10()) toast('Power 10!'); p10n() }
+  const spd = x => { view.speed = x; document.querySelectorAll('[data-spd]').forEach(b => b.classList.toggle('on', +b.dataset.spd === x)) }
+  document.querySelectorAll('[data-spd]').forEach(b => b.onclick = () => spd(+b.dataset.spd))
+  $('#skip').onclick = () => view.skip()
+  spd(6)
+  view.start()
+}
+
+// ---------- events ----------
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-a]')
+  if (!el) return
+  const a = el.dataset.a, id = +el.dataset.id
+  switch (a) {
+    case 'start': S = L.newGame(Date.now() % 1e9, ($('#clubname').value || 'Your Club').trim()); ui.tab = 'boat'; break
+    case 'newgame':
+      if (S && !confirm('Start a new game? Your current season will be lost.')) return
+      S = null; ui.results = null; ui.race = false; localStorage.removeItem(KEY); break
+    case 'tab': ui.tab = el.dataset.tab; ui.sel = null; break
+    case 'tab-market': ui.tab = 'market'; break
+    case 'dkind': ui.draftKind = el.dataset.k; break
+    case 'draft': L.toggleDraft(S, id); break
+    case 'quickpick': quickPick(); break
+    case 'finishdraft': if (!L.finishDraft(S)) return toast('Your squad isn\'t legal yet.'); ui.tab = 'boat'; break
+    case 'pick':
+      if (ui.sel == null) ui.sel = id
+      else if (ui.sel === id) ui.sel = null
+      else {
+        const club = S.player
+        if (!club.seats.includes(ui.sel) && !club.seats.includes(id)) { ui.sel = id; break }
+        L.swapSeats(club, ui.sel, id); ui.sel = null
+      }
+      break
+    case 'suggest': L.suggestSeats(S, S.player); toast('The coach set a lineup. You can probably beat it.'); break
+    case 'raceday': save(); startRace(); return
+    case 'sign': { const err = L.sign(S, id); toast(err || 'Signed ' + S.people[id].name); break }
+    case 'release': { const p = S.people[id]; if (!confirm(`Release ${p.name}?`)) return; const err = L.release(S, id); if (err) toast(err); break }
+    case 'continue': ui.results = null; ui.tab = 'boat'; break
+    case 'nextseason': L.newSeason(S); ui.tab = 'boat'; break
+    case 'none': return
+  }
+  save(); render()
+})
+document.addEventListener('change', e => {
+  const el = e.target, c = el.dataset.c
+  if (!c) return
+  if (c === 'dsort') ui.draftSort = el.value
+  if (c === 'plan') S.player.plan = el.value
+  if (c === 'train') S.player.training[+el.dataset.id] = el.value
+  save(); render()
+})
+
+function quickPick() {
+  const club = S.player
+  club.roster = []; club.cox = null
+  const all = S.draftPool.map(id => S.people[id])
+  const cox = all.filter(p => p.kind === 'cox').sort((a, b) => overall(b) / b.salary - overall(a) / a.salary)[0]
+  club.cox = cox.id
+  const rowers = all.filter(p => p.kind === 'rower').sort((a, b) => a.salary - b.salary)
+  club.roster = rowers.slice(0, 9).map(p => p.id)
+  for (let k = 0; k < 40; k++) {
+    const mine = club.roster.map(id => S.people[id]).sort((a, b) => overall(a) - overall(b))
+    const spare = L.CAP - L.payroll(S, club)
+    const up = rowers.filter(p => !club.roster.includes(p.id) && overall(p) > overall(mine[0]) && p.salary <= mine[0].salary + spare).sort((a, b) => overall(b) - overall(a))[0]
+    if (!up) break
+    club.roster = club.roster.map(id => id === mine[0].id ? up.id : id)
+  }
+  toast('Picked a balanced squad. Swap anyone you like.')
+}
+
+render()
