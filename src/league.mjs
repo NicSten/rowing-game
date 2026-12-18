@@ -182,6 +182,48 @@ export function toggleDraft(state, id) {
   if (i >= 0) club.roster.splice(i, 1)
   else if (club.roster.length < MAX_ROWERS) club.roster.push(id)
 }
+// Quick pick: start cheap, upgrade the weakest seat, then try single swaps
+// (rower or cox) and keep any that make the crew quicker on paper. One pass
+// keeps it quick on a phone and leaves room for a hand-picked squad to do better.
+export function quickDraft(state) {
+  const club = state.player, cap = capOf(state, club)
+  const all = state.draftPool.map(id => P(state, id))
+  const coxes = all.filter(p => p.kind === 'cox'), rowers = all.filter(p => p.kind === 'rower').sort((a, b) => a.salary - b.salary)
+  club.cox = coxes.slice().sort((a, b) => overall(b) / b.salary - overall(a) / a.salary)[0].id
+  club.roster = rowers.slice(0, 9).map(p => p.id)
+  for (let k = 0; k < 40; k++) {
+    const mine = club.roster.map(id => P(state, id)).sort((a, b) => overall(a) - overall(b))
+    const spare = cap - payroll(state, club)
+    const up = rowers.filter(p => !club.roster.includes(p.id) && overall(p) > overall(mine[0]) && p.salary <= mine[0].salary + spare).sort((a, b) => overall(b) - overall(a))[0]
+    if (!up) break
+    club.roster = club.roster.map(id => id === mine[0].id ? up.id : id)
+  }
+  const cond = { wind: 'calm', water: 'flat' }
+  const time = () => { suggestSeats(state, club); return predict(boatOf(state, club), cond) }
+  let best = time()
+  for (let pass = 0; pass < 1; pass++) {
+    let better = false
+    for (const c of coxes) {
+      if (c.id === club.cox) continue
+      const was = club.cox
+      club.cox = c.id
+      const t = payroll(state, club) <= cap ? time() : Infinity
+      if (t < best - 0.01) { best = t; better = true } else club.cox = was
+    }
+    for (let i = 0; i < club.roster.length; i++) {
+      for (const p of rowers) {
+        if (club.roster.includes(p.id)) continue
+        const was = club.roster[i]
+        club.roster[i] = p.id
+        const t = payroll(state, club) <= cap ? time() : Infinity
+        if (t < best - 0.01) { best = t; better = true } else club.roster[i] = was
+      }
+    }
+    if (!better) break
+  }
+  suggestSeats(state, club)
+  return best
+}
 export function finishDraft(state) {
   const club = state.player
   if (lineupProblems(state, { ...club, seats: [1, 2, 3, 4, 5, 6, 7, 8] }).length || payroll(state, club) > capOf(state, club)) return false
@@ -865,7 +907,7 @@ export function pickSponsorGoal(state, r) {
   const g = { id }
   if (id === 'beat') {
     // a club that looks a bit stronger than yours right now
-    const cond = { wind: 0, water: 0 }
+    const cond = { wind: 'calm', water: 'flat' }
     const field = allClubs(state).map(c => ({ c, t: predict(boatOf(state, c), cond) })).sort((a, b) => a.t - b.t)
     const me = field.findIndex(f => f.c.isPlayer)
     g.club = field[Math.max(0, me - 1)].c.isPlayer ? field[me + 1].c.short : field[Math.max(0, me - 1)].c.short

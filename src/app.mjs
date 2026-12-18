@@ -717,20 +717,7 @@ document.addEventListener('change', e => {
 })
 
 function quickPick() {
-  const club = S.player
-  club.roster = []; club.cox = null
-  const all = S.draftPool.map(id => S.people[id])
-  const cox = all.filter(p => p.kind === 'cox').sort((a, b) => overall(b) / b.salary - overall(a) / a.salary)[0]
-  club.cox = cox.id
-  const rowers = all.filter(p => p.kind === 'rower').sort((a, b) => a.salary - b.salary)
-  club.roster = rowers.slice(0, 9).map(p => p.id)
-  for (let k = 0; k < 40; k++) {
-    const mine = club.roster.map(id => S.people[id]).sort((a, b) => overall(a) - overall(b))
-    const spare = L.capOf(S, club) - L.payroll(S, club)
-    const up = rowers.filter(p => !club.roster.includes(p.id) && overall(p) > overall(mine[0]) && p.salary <= mine[0].salary + spare).sort((a, b) => overall(b) - overall(a))[0]
-    if (!up) break
-    club.roster = club.roster.map(id => id === mine[0].id ? up.id : id)
-  }
+  L.quickDraft(S)
   toast('Picked a balanced squad. Swap anyone you like.')
 }
 

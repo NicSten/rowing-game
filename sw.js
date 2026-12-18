@@ -1,5 +1,5 @@
 // Network first, so a new push shows up on the next launch. The cache keeps the game playable offline.
-const CACHE = 'swing-league-v42'
+const CACHE = 'swing-league-v43'
 const FILES = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'src/app.mjs', 'src/data.mjs', 'src/sim.mjs', 'src/league.mjs', 'src/race-view.mjs', 'src/commentary.mjs', 'src/sound.mjs', 'src/share.mjs',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png']
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())))

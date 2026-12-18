@@ -591,3 +591,18 @@ test('beating the tipped place lifts mood more than missing it', () => {
   }
   assert.ok(moodAfter(Math.min(8, place + 3)) > moodAfter(Math.max(1, place - 3)))
 })
+
+test('quick pick fits the cap and beats a squad of the cheapest rowers', () => {
+  for (const seed of [2, 5]) {
+    const s = L.newGame(seed)
+    const t = L.quickDraft(s)
+    assert.ok(Number.isFinite(t))
+    assert.ok(L.payroll(s, s.player) <= L.capOf(s, s.player))
+    assert.equal(s.player.roster.length, 9)
+    const c = JSON.parse(JSON.stringify(s))
+    c.player.roster = c.draftPool.map(id => c.people[id]).filter(p => p.kind === 'rower').sort((a, b) => a.salary - b.salary).slice(0, 9).map(p => p.id)
+    L.suggestSeats(c, c.player)
+    assert.ok(t < predict(L.boatOf(c, c.player), { wind: 'calm', water: 'flat' }))
+    assert.ok(L.finishDraft(s))
+  }
+})
