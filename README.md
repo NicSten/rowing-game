@@ -19,6 +19,7 @@ A rowing management game. Draft an eight (8 rowers and a cox) under a salary cap
 - **Commentary and sound:** a live commentary ticker, a start horn, stroke splashes and Power 10 calls (with a mute button).
 - **Season:** points 10-8-6-5-4-3-2-1, the Championship counts double. Season awards, club records and career stats for every rower. Then a new season: everyone ages, Rookies grow up, older rowers retire, new graduates arrive and rivals get stronger. On Normal and Hard, rival clubs also buy faster boats as the seasons go by.
 - **Rower of the race:** after every regatta one of your rowers gets the nod and a mood boost; the most-named is the season's Crew MVP.
+- **Talk to the crew:** after each race, praise them, demand more or keep it calm. Each personality takes it differently, and the result matters.
 - **Pre-season camp:** between seasons pick an altitude camp, a technique camp or a team-building week.
 - **New contracts:** each season, happy rowers sign on for less (more so on Easy) and unhappy ones ask for 12% more.
 - **Transfer offers:** now and then a rival club bids for one of your best rowers. Sell for club funds and cap room, or turn it down: ambitious personalities sulk, loyal ones are glad to stay.

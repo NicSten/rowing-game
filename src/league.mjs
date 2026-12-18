@@ -263,6 +263,7 @@ export function raceCond(state) {
 // Race day: forecast may shift, AIs pick their lineup.
 export function prepareRace(state) {
   const r = rnd(state)
+  state.talkDue = false
   const reg = state.regattas[state.week]
   if (r() < 0.25) { const c = rollCond(r); reg.cond.wind = c.wind; reg.changed = true }
   const cond = raceCond(state)
@@ -291,6 +292,8 @@ export function applyResults(state, race) {
   for (const res of reg.results) state.standings[res.short] += res.points
   const pIdx = order.findIndex(s => s.boat.isPlayer)
   state.lastPlace = pIdx + 1
+  state.talkDue = true
+  state.talkLine = null
   // prize money goes into club funds for boathouse upgrades
   state.lastPrize = PRIZE * POINTS[pIdx] * mult
   state.funds = (state.funds || 0) + state.lastPrize
@@ -409,6 +412,48 @@ export function weekly(state) {
   refreshMarket(state)
   state.lastWeek = notes
   rollOffer(state, r)
+}
+
+// ---- Talking to the crew after a race ----
+// One talk per race. What lands depends on the result and on each rower's personality.
+export const TALKS = {
+  praise: { name: 'Praise the crew', desc: 'Everyone feels good, more so after a good result.' },
+  demand: { name: 'Demand more', desc: 'Fires up the competitors and rattles the sensitive ones. Lands best after a poor result.' },
+  calm: { name: 'Keep it calm', desc: 'Steady words that Veterans, Metronomes, Rookies and Diesels like.' },
+}
+const FIERY = ['hothead', 'engine', 'closer', 'captain', 'storm']
+const TENDER = ['diva', 'rookie', 'joker']
+const STEADY = ['veteran', 'metronome', 'rookie', 'diesel']
+export function talkEffect(k, p, place) {
+  const good = place <= 3
+  if (k === 'praise') return (good ? 6 : 2) + (p.trait === 'joker' ? 2 : 0) - (!good && FIERY.includes(p.trait) ? 4 : 0)
+  if (k === 'demand') {
+    if (good) return FIERY.includes(p.trait) ? 2 : -4
+    return FIERY.includes(p.trait) ? 8 : TENDER.includes(p.trait) ? -6 : 2
+  }
+  if (k === 'calm') return STEADY.includes(p.trait) ? 6 : 1
+  return 0
+}
+export function crewTalk(state, k) {
+  if (!TALKS[k]) return 'Pick a talk.'
+  if (!state.talkDue) return 'You have already spoken to the crew after this race.'
+  state.talkDue = false
+  const place = state.lastPlace || 8
+  const fn = p => p.name.split(' ')[0]
+  const up = [], down = []
+  for (const id of state.player.roster) {
+    const p = P(state, id)
+    const d = talkEffect(k, p, place) * (p.trait === 'hothead' ? 2 : 1)
+    p.morale = clamp(p.morale + d, 0, 100)
+    if (d >= 6) up.push(fn(p)); else if (d < 0) down.push(fn(p))
+  }
+  const list = a => a.length > 3 ? `${a.slice(0, 3).join(', ')} and ${a.length - 3} more` : a.length > 1 ? `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}` : a[0]
+  const parts = []
+  if (up.length) parts.push(`${list(up)} took it well`)
+  if (down.length) parts.push(`${list(down)} didn't like it`)
+  state.talkLine = `${TALKS[k].name}: ${parts.length ? parts.join(', and ') + '.' : 'a small lift for the whole squad.'}`
+  state.log.unshift(state.talkLine)
+  return null
 }
 
 // ---- Transfer offers ----
@@ -539,6 +584,8 @@ export function newSeason(state) {
   state.season++
   state.week = 0
   state.offer = null
+  state.talkDue = false
+  state.talkLine = null
   state.phase = 'week'
   const r = rnd(state)
   for (const p of Object.values(state.people)) {

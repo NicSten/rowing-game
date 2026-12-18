@@ -466,3 +466,23 @@ test('a transfer offer can be sold or turned down', () => {
   }
   assert.ok(seen > 0, 'some offers appear')
 })
+
+test('talking to the crew lands by personality and result', () => {
+  const s = L.newGame(41)
+  const pool = s.draftPool.map(id => s.people[id])
+  L.toggleDraft(s, pool.find(p => p.kind === 'cox').id)
+  for (const p of pool.filter(p => p.kind === 'rower').sort((a, b) => a.salary - b.salary).slice(0, 9)) L.toggleDraft(s, p.id)
+  assert.ok(L.finishDraft(s))
+  assert.match(L.crewTalk(s, 'praise'), /already/)
+  const [a, b] = s.player.roster.map(id => s.people[id])
+  a.trait = 'hothead'; b.trait = 'diva'; a.morale = 50; b.morale = 50
+  s.talkDue = true; s.lastPlace = 7
+  assert.equal(L.crewTalk(s, 'demand'), null)
+  assert.equal(a.morale, 66) // fiery, doubled for a Hothead
+  assert.equal(b.morale, 44)
+  assert.match(s.talkLine, /didn't like it/)
+  assert.match(L.crewTalk(s, 'calm'), /already/)
+  assert.equal(L.talkEffect('praise', b, 1), 6)
+  assert.equal(L.talkEffect('demand', b, 1), -4)
+  assert.equal(L.talkEffect('calm', { trait: 'veteran' }, 5), 6)
+})

@@ -341,6 +341,7 @@ function helpScreen() {
   <p><b>Speed</b> comes from power for the boat's weight, technique, the stroke's rhythm, and how well the crew matches (similar technique and weight make a better "set"). Neighbours who race side by side again and again also gel a little (from 3 races together), so a settled lineup pays off. Mood and freshness scale everyone's power. Racing a rower whose freshness is below 40 can injure them: an injured rower rows at 85% and only heals while resting on the bench.</p>
   <p><b>Saved lineups</b>: on the Boat screen you can save up to three seat orders (A, B and C), say one for a headwind and one for flat water, and put any of them back in the boat with one tap.</p>
   <p><b>Friendly races</b>: on the League tab, copy your crew code and send it to a friend, or paste theirs to race your eight against theirs. Friendlies don't count and don't tire anyone.</p>
+  <p><b>Talk to the crew</b>: after each race you can praise the crew, demand more or keep it calm. Praise lands best after a good result; demanding more fires up Hotheads, Big Engines, Closers, Captains and Stormriders after a poor one but rattles Prima Donnas, Rookies and Jokers. Calm words suit Veterans, Metronomes, Rookies and Diesels.</p>
   <p><b>Transfer offers</b>: now and then a rival club bids for one of your best rowers. Selling adds the fee to club funds and frees up cap room, but you lose the rower. Ambitious personalities (Prima Donna, Hothead, Big Engine, Closer) sulk if you say no; Captains, Veterans and Diesels are glad to stay. An offer lasts until your next race.</p>
   <p><b>Boathouse upgrades</b>: every regatta pays prize money into club funds. On the Squad tab you can spend it on a faster boat, a gym for better training, or a physio who prevents and heals injuries.</p>
   <p><b>Derby</b>: each season one rival club is your derby rival. Finishing ahead of them lifts the whole squad's mood, and finishing behind them dents it.</p>
@@ -373,6 +374,7 @@ function resultsScreen() {
     <p class="muted">${condText(r.cond)}${r.changed ? ' (the wind changed on race day)' : ''}${r.shift ? `, turning to ${CONDITIONS.wind[r.shift].toLowerCase()} partway through the race` : ''}${S.lastPrize ? ` · ${money(S.lastPrize)} prize money (club funds now ${money(S.funds)})` : ''}</p>
     ${ui.replay ? '<p><button class="small" data-a="replay">Watch the race again</button></p>' : ''}
     ${S.offer && S.people[S.offer.id] ? `<p class="tiny derby">A rival club has made an offer for <b>${esc(S.people[S.offer.id].name)}</b>. See the Boat tab.</p>` : ''}
+    ${S.talkDue || S.talkLine ? `<div class="talk"><h3>Talk to the crew</h3>${S.talkLine ? `<p class="tiny">${esc(S.talkLine)}</p>` : `<p class="tiny muted">One talk per race. Each personality takes it differently.</p><div class="talks">${Object.entries(L.TALKS).map(([k, t]) => `<button class="small" data-a="talk" data-k="${k}" title="${esc(t.desc)}"><b>${t.name}</b><span class="tiny muted">${esc(t.desc)}</span></button>`).join('')}</div>`}</div>` : ''}
     ${S.lastStar ? `<p class="tiny">Rower of the race: <b>${esc(S.lastStar.name)}</b> in seat ${S.lastStar.seat}. Their mood is up.</p>` : ''}
     ${S.lastDerby ? `<div class="record ${S.lastDerby.won ? '' : 'miss'}">${S.lastDerby.won ? 'Derby won: you beat ' : 'Derby lost to '}${esc(S.lastDerby.name)}</div>` : ''}
     ${S.records && S.records.best && r.record ? `<div class="record">New club record: ${fmtTime(S.records.best.time)}</div>` : ''}
@@ -590,6 +592,7 @@ document.addEventListener('click', e => {
     }
     case 'sign': { const err = L.sign(S, id); toast(err || 'Signed ' + S.people[id].name); break }
     case 'release': { const p = S.people[id]; return ask(`Release ${p.name}? They go back on the market.`, 'Release', () => { const err = L.release(S, id); if (err) toast(err); save() }) }
+    case 'talk': { const err = L.crewTalk(S, el.dataset.k); if (err) toast(err); save(); break }
     case 'offer-no': { const err = L.answerOffer(S, false); toast(err || S.log[0]); break }
     case 'offer-yes': {
       const o = S.offer

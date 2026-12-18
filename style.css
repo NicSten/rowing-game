@@ -164,3 +164,7 @@ button.ghost{background:transparent;border-color:transparent;color:inherit;text-
 .camp.on{outline:3px solid var(--accent)}
 .slots{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:6px 0 10px}
 .slot{display:inline-flex;gap:4px;align-items:center}
+.talk{margin:10px 0}
+.talks{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px}
+.talks button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;white-space:normal;padding:8px 10px}
+.offer{border-left:4px solid #e3b021}
