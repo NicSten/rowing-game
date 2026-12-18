@@ -414,7 +414,7 @@ function seasonEnd() {
     ${newHonours()}
     ${S.awards && S.awards.length ? `<h3>Season awards</h3><div class="awards">${S.awards.map(a => `<div class="award${a.mine ? ' mine' : ''}"><div class="tiny muted">${esc(a.title)}</div><b>${esc(a.who)}</b><div class="tiny">${esc(a.why)}</div></div>`).join('')}</div>` : ''}
     ${S.sponsor && S.sponsor.met !== undefined ? `<div class="record ${S.sponsor.met ? '' : 'miss'}">${S.sponsor.met ? 'Sponsor goal met' : 'Sponsor goal missed'}: ${esc(S.sponsor.text)} Your cap next season is ${money(L.capOf(S, S.player))}.</div>` : ''}
-    <p>Next season everyone is a year older, Rookies grow up, older rowers may retire, new graduates arrive, and your rivals get stronger.</p>
+    <p>Next season everyone is a year older, Rookies grow up, older rowers may retire, new graduates arrive, and your rivals get stronger and buy better boats.</p>
     <button class="primary" data-a="nextseason">Start season ${S.season + 1}</button></div>`
 }
 

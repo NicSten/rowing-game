@@ -7,9 +7,9 @@ export const CAP = 90000
 export const capOf = (state, club) => club && club.isPlayer ? CAP + (state.capBonus || 0) : CAP
 export const MAX_ROWERS = 10
 export const DIFFICULTY = {
-  easy: { name: 'Easy', desc: 'Rival clubs spend less and plan less.', capOff: -16000, step: 1500, iters: 0.4, grow: -0.15, lvl: 0, pool: 22 },
-  normal: { name: 'Normal', desc: 'A fair fight.', capOff: -7500, step: 1250, iters: 1, grow: 0, lvl: 0, pool: 22 },
-  hard: { name: 'Hard', desc: 'Rivals spend to the cap, seat crews carefully and improve faster.', capOff: -2500, step: 350, iters: 3, grow: 0.2, lvl: 0, pool: 34 },
+  easy: { name: 'Easy', desc: 'Rival clubs spend less and plan less.', capOff: -16000, step: 1500, iters: 0.4, grow: -0.15, lvl: 0, pool: 22, gear: -9 },
+  normal: { name: 'Normal', desc: 'A fair fight.', capOff: -7500, step: 1250, iters: 1, grow: 0, lvl: 0, pool: 22, gear: -1 },
+  hard: { name: 'Hard', desc: 'Rivals spend to the cap, seat crews carefully, improve faster and buy better boats.', capOff: -2500, step: 350, iters: 3, grow: 0.2, lvl: 0, pool: 34, gear: 0 },
 }
 const diff = state => DIFFICULTY[state.difficulty] || DIFFICULTY.normal
 export const POINTS = [10, 8, 6, 5, 4, 3, 2, 1]
@@ -111,7 +111,7 @@ function aiDraft(state, club, pool, coxes, cap, r) {
 export function boatOf(state, club) {
   return {
     name: club.name, short: club.short, color: club.color, plan: club.plan, isPlayer: !!club.isPlayer,
-    rowers: club.seats.map(id => P(state, id)), cox: P(state, club.cox), gear: club.isPlayer ? upg(state, 'boat') : 0,
+    rowers: club.seats.map(id => P(state, id)), cox: P(state, club.cox), gear: club.isPlayer ? upg(state, 'boat') : rivalGear(state),
     bonds: (state.bonds || []).filter(x => club.seats.includes(x.a) && club.seats.includes(x.b)),
   }
 }
@@ -607,6 +607,8 @@ export const UPGRADES = {
   gym: { name: 'Boathouse gym', desc: 'Better kit means bigger gains from power, technique and endurance training.', cost: [15000, 28000] },
   physio: { name: 'Club physio', desc: 'Halves the chance of injury and heals injured rowers twice as fast.', cost: [16000] },
 }
+// Rival clubs buy better boats as seasons go by: from season 2 on Normal, from the start on Hard.
+export const rivalGear = state => Math.max(0, Math.min(3, (diff(state).gear ?? -1) + state.season))
 export const upg = (state, k) => (state.upgrades && state.upgrades[k]) || 0
 export function buyUpgrade(state, k) {
   const u = UPGRADES[k], lvl = upg(state, k)
