@@ -234,7 +234,17 @@ function squadScreen() {
     }).join('')}</table></div>
     ${S.events && S.events.length ? `<h3>In the boathouse</h3><ul class="notes tiny">${S.events.map(e => `<li class="${e.good ? 'good' : 'bad'}">${esc(e.text)}</li>`).join('')}</ul>` : ''}
     ${S.lastWeek && S.lastWeek.length ? `<h3>Last week</h3><ul class="notes tiny">${S.lastWeek.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
-  </div>`
+  </div>${upgradesPanel()}`
+}
+function upgradesPanel() {
+  const funds = S.funds || 0
+  return `<div class="panel" id="upgrades"><div class="bar"><h2 style="flex:1">Boathouse upgrades</h2><span>Club funds <b>${money(funds)}</b></span></div>
+    <p class="tiny muted">Prize money from every regatta (${money(L.PRIZE)} per league point) goes into club funds. Funds are separate from the salary cap and carry over between seasons.</p>
+    <div class="upgrades">${Object.entries(L.UPGRADES).map(([k, u]) => {
+      const lvl = L.upg(S, k), max = u.cost.length, next = u.cost[lvl]
+      return `<div class="upg"><div><b>${u.name}</b>${max > 1 ? ` <span class="tiny muted">level ${lvl} of ${max}</span>` : lvl ? ' <span class="tiny good">owned</span>' : ''}<div class="tiny">${u.desc}</div></div>
+        ${next == null ? '<span class="tiny good">Done</span>' : `<button class="small${funds >= next ? ' primary' : ''}" data-a="upgrade" data-k="${k}">Buy ${money(next)}</button>`}</div>`
+    }).join('')}</div></div>`
 }
 
 function marketScreen() {
@@ -305,6 +315,7 @@ function helpScreen() {
   <p><b>The boat.</b> An eight has 8 rowers and a cox. Seat 8 is <b>stroke</b>: they set the rhythm, so put your best technician there. Seats 3 to 6 are the <b>engine room</b>, where power counts most. Seats 1 and 2, the <b>bow pair</b>, keep the boat level.</p>
   <p><b>Speed</b> comes from power for the boat's weight, technique, the stroke's rhythm, and how well the crew matches (similar technique and weight make a better "set"). Mood and freshness scale everyone's power. Racing a rower whose freshness is below 40 can injure them: an injured rower rows at 85% and only heals while resting on the bench.</p>
   <p><b>Friendly races</b>: on the League tab, copy your crew code and send it to a friend, or paste theirs to race your eight against theirs. Friendlies don't count and don't tire anyone.</p>
+  <p><b>Boathouse upgrades</b>: every regatta pays prize money into club funds. On the Squad tab you can spend it on a faster boat, a gym for better training, or a physio who prevents and heals injuries.</p>
   <p><b>Sponsor</b>: each season your sponsor sets one goal, shown on the Boat screen. Meet it and your salary cap grows next season; miss it and it shrinks a little.</p>
   <p><b>The bench</b>: rowers left out of the boat lose a little mood each race (a Prima Donna a lot, a Rookie hardly at all). One left out for a while with low mood asks for a seat, and leaves for the market if you keep them on the bench.</p>
   <p><b>Chemistry.</b> Neighbours affect each other. A Joker gets on with anyone, a Veteran calms a Rookie, two Hotheads argue, and very different weights or styles side by side cost speed. The crew report shows every effect live as you shuffle seats.</p>
@@ -322,7 +333,7 @@ function resultsScreen() {
   const win = r.results[0].time
   return `<div class="panel" style="max-width:760px;margin:0 auto"><h2>${esc(r.name)} result</h2>
     <div class="result-place ${me < 3 ? 'good' : me > 4 ? 'bad' : ''}">${L.ordinal(me + 1)} place · +${r.results[me].points} pts</div>
-    <p class="muted">${condText(r.cond)}${r.changed ? ' (the wind changed on race day)' : ''}</p>
+    <p class="muted">${condText(r.cond)}${r.changed ? ' (the wind changed on race day)' : ''}${S.lastPrize ? ` · ${money(S.lastPrize)} prize money (club funds now ${money(S.funds)})` : ''}</p>
     ${S.records && S.records.best && r.record ? `<div class="record">New club record: ${fmtTime(S.records.best.time)}</div>` : ''}
     <div class="scroll"><table class="list"><tr><th>#</th><th>Crew</th><th>500</th><th>1000</th><th>1500</th><th>Finish</th><th>Gap</th><th>Pts</th></tr>
     ${r.results.map((x, i) => `<tr class="${x.short === 'YOU' ? 'me' : ''}"><td>${i + 1}</td><td>${esc(x.name)}</td><td>${fmtTime(x.splits[500])}</td><td>${fmtTime(x.splits[1000])}</td><td>${fmtTime(x.splits[1500])}</td><td><b>${fmtTime(x.time)}</b></td><td>${i ? '+' + (x.time - win).toFixed(1) : ''}</td><td>${x.points}</td></tr>`).join('')}</table></div>
@@ -501,6 +512,11 @@ document.addEventListener('click', e => {
     case 'release': { const p = S.people[id]; return ask(`Release ${p.name}? They go back on the market.`, 'Release', () => { const err = L.release(S, id); if (err) toast(err); save() }) }
     case 'continue': ui.results = null; ui.tab = 'boat'; break
     case 'nextseason': L.newSeason(S); ui.tab = 'boat'; ui.hideOff = false; break
+    case 'upgrade': {
+      const u = L.UPGRADES[el.dataset.k], cost = u.cost[L.upg(S, el.dataset.k)]
+      if ((S.funds || 0) < cost) return toast(L.buyUpgrade(S, el.dataset.k))
+      return ask(`Spend ${money(cost)} of club funds on the ${u.name.toLowerCase()}?`, 'Buy it', () => { const err = L.buyUpgrade(S, el.dataset.k); toast(err || 'Bought the ' + u.name.toLowerCase() + '.'); save() })
+    }
     case 'tipok': S.tipsSeen = [...(S.tipsSeen || []), el.dataset.k]; break
     case 'notips': S.noTips = true; break
     case 'none': return

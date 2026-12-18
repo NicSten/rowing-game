@@ -111,7 +111,7 @@ function aiDraft(state, club, pool, coxes, cap, r) {
 export function boatOf(state, club) {
   return {
     name: club.name, short: club.short, color: club.color, plan: club.plan, isPlayer: !!club.isPlayer,
-    rowers: club.seats.map(id => P(state, id)), cox: P(state, club.cox),
+    rowers: club.seats.map(id => P(state, id)), cox: P(state, club.cox), gear: club.isPlayer ? upg(state, 'boat') : 0,
     bonds: (state.bonds || []).filter(x => club.seats.includes(x.a) && club.seats.includes(x.b)),
   }
 }
@@ -272,6 +272,9 @@ export function applyResults(state, race) {
   for (const res of reg.results) state.standings[res.short] += res.points
   const pIdx = order.findIndex(s => s.boat.isPlayer)
   state.lastPlace = pIdx + 1
+  // prize money goes into club funds for boathouse upgrades
+  state.lastPrize = PRIZE * POINTS[pIdx] * mult
+  state.funds = (state.funds || 0) + state.lastPrize
   // stats and records
   const myTime = order[pIdx].finish
   state.records = state.records || {}
@@ -299,7 +302,7 @@ export function applyResults(state, race) {
     if (p.trait === 'hothead') d *= 2
     p.morale = clamp(p.morale + d, 0, 100)
     if (club.seats.includes(id)) { p.fresh = clamp(p.fresh - 12, 0, 100); p.benched = 0 }
-    else if (p.injured) p.injured--
+    else if (p.injured) p.injured = Math.max(0, p.injured - (upg(state, 'physio') ? 2 : 1))
     else {
       // left out: most rowers mind a bit, Prima Donnas mind a lot, Rookies and Lone Wolves shrug
       p.benched = (p.benched || 0) + 1
@@ -315,6 +318,7 @@ export function applyResults(state, race) {
     if (p.injured || p.fresh >= 40) continue
     let chance = (40 - p.fresh) / 80
     if (p.trait === 'veteran' || p.trait === 'diesel') chance /= 2
+    if (upg(state, 'physio')) chance /= 2
     if (ir() < chance) {
       p.injured = ir() < 0.4 ? 2 : 1
       hurtNews.push({ good: false, text: `${p.name} picked up a niggle from rowing tired. Rest them for ${p.injured} race${p.injured > 1 ? 's' : ''}, or they row at 85% and it won't heal.` })
@@ -340,7 +344,8 @@ export function weekly(state) {
     const seated = club.seats.includes(id)
     const plan = club.training[id] || (seated ? 'technique' : 'rest')
     const t = TRAINING[plan]
-    const gain = () => (r() < 0.75 ? 1 : 0) + (r() < 0.35 ? 1 : 0) + (r() < 0.12 ? 1 : 0)
+    const gym = upg(state, 'gym')
+    const gain = () => (r() < 0.75 ? 1 : 0) + (r() < 0.35 ? 1 : 0) + (r() < 0.12 ? 1 : 0) + (r() < 0.2 * gym ? 1 : 0)
     let g = 0
     if (plan !== 'rest') {
       g = gain() * (p.trait === 'rookie' ? 2 : 1) * (p.age > 32 ? 0.5 : 1)
@@ -592,4 +597,23 @@ export function judgeSponsor(state) {
   g.change = state.capBonus - before
   state.log.unshift(g.met ? `The sponsor is pleased: goal met. Your cap grows to $${(capOf(state, state.player) / 1000).toFixed(1)}k next season.`
     : `The sponsor's goal was missed.${g.change ? ` Your cap drops to $${(capOf(state, state.player) / 1000).toFixed(1)}k.` : ''}`)
+}
+
+// ---- Boathouse upgrades, bought with prize money ----
+export const PRIZE = 600 // dollars per league point
+export const UPGRADES = {
+  boat: { name: 'Racing shell', desc: 'A lighter, stiffer boat. Each level makes your crew about 1 second faster over 2,000 m.', cost: [18000, 30000, 45000] },
+  gym: { name: 'Boathouse gym', desc: 'Better kit means bigger gains from power, technique and endurance training.', cost: [15000, 28000] },
+  physio: { name: 'Club physio', desc: 'Halves the chance of injury and heals injured rowers twice as fast.', cost: [16000] },
+}
+export const upg = (state, k) => (state.upgrades && state.upgrades[k]) || 0
+export function buyUpgrade(state, k) {
+  const u = UPGRADES[k], lvl = upg(state, k)
+  if (!u || lvl >= u.cost.length) return 'That is already fully upgraded.'
+  const cost = u.cost[lvl]
+  if ((state.funds || 0) < cost) return `You need $${(cost / 1000).toFixed(0)}k in club funds for that.`
+  state.funds -= cost
+  state.upgrades = { ...(state.upgrades || {}), [k]: lvl + 1 }
+  state.log.unshift(`Bought ${u.name}${u.cost.length > 1 ? ' level ' + (lvl + 1) : ''}.`)
+  return null
 }

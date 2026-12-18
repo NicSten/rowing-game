@@ -182,6 +182,7 @@ export function stepRace(race, dt = 0.25) {
     comp *= (1 + ((s.pace || 1) - 1) * 0.5) * s.day
     let target = 4.5 + 1.8 * comp
     if (p10On) target *= 1 + (callBoost - 1) * 0.55 * R.filter(p => p.trait !== 'diesel').length / 8
+    if (boat.gear) target *= 1 + 0.003 * boat.gear // a better boat from the boathouse upgrades
     // steering
     if (race.noise) {
       let wob = (1 - boat.cox.steering / 100) * 0.006
