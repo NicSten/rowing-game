@@ -356,3 +356,20 @@ test('each race names a rower of the race from your boat', () => {
   assert.ok(s.awards.some(a => a.title === 'Crew MVP' && /rower of the race/.test(a.why)))
   console.log('stars spread', stars.filter(Boolean).length)
 })
+
+test('a pre-season camp changes the squad for next season', () => {
+  const s = L.newGame(25)
+  const pool = s.draftPool.map(id => s.people[id])
+  L.toggleDraft(s, pool.find(p => p.kind === 'cox').id)
+  for (const p of pool.filter(p => p.kind === 'rower').sort((a, b) => a.salary - b.salary).slice(0, 8)) L.toggleDraft(s, p.id)
+  assert.ok(L.finishDraft(s))
+  const id = s.player.seats[3], before = s.people[id].technique
+  s.camp = 'technique'
+  L.applyCamp(s)
+  assert.equal(s.people[id].technique, Math.min(99, before + 2))
+  assert.equal(s.camp, null)
+  s.camp = 'bonding'; const m = s.people[id].morale
+  L.applyCamp(s)
+  assert.equal(s.people[id].morale, Math.min(100, m + 12))
+  assert.equal(s.gel[pairKey(s.player.seats[0], s.player.seats[1])], 2)
+})

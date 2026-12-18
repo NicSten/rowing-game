@@ -17,6 +17,7 @@ A rowing management game. Draft an eight (8 rowers and a cox) under a salary cap
 - **Commentary and sound:** a live commentary ticker, a start horn, stroke splashes and Power 10 calls (with a mute button).
 - **Season:** points 10-8-6-5-4-3-2-1, the Championship counts double. Season awards, club records and career stats for every rower. Then a new season: everyone ages, Rookies grow up, older rowers retire, new graduates arrive and rivals get stronger. On Normal and Hard, rival clubs also buy faster boats as the seasons go by.
 - **Rower of the race:** after every regatta one of your rowers gets the nod and a mood boost; the most-named is the season's Crew MVP.
+- **Pre-season camp:** between seasons pick an altitude camp, a technique camp or a team-building week.
 - **New contracts:** each season, happy rowers sign on for 10% less and unhappy ones ask for 12% more.
 - **Derby:** each season one rival is your derby rival; beating them lifts the squad's mood, losing dents it.
 - **Sponsor goals:** each season brings one goal (top 3, a regatta win, beat a named rival and so on). Meeting it raises your cap for next season.

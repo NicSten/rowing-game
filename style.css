@@ -159,3 +159,6 @@ button.ghost{background:transparent;border-color:transparent;color:inherit;text-
 
 .keys{display:none;margin-left:6px}
 @media (hover:hover) and (pointer:fine){.keys{display:inline}}
+.camps{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;margin-bottom:12px}
+.camp{display:flex;flex-direction:column;gap:3px;text-align:left;padding:10px;border-radius:10px}
+.camp.on{outline:3px solid var(--accent)}

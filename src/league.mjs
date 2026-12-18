@@ -463,6 +463,7 @@ export function newSeason(state) {
   }
   for (const c of state.clubs) c.level++
   retirements(state, r)
+  applyCamp(state)
   contractTalks(state)
   state.regattas = REGATTAS.map(([name, prestige]) => ({ name, prestige, cond: rollCond(r), results: null }))
   state.standings = Object.fromEntries(allClubs(state).map(c => [c.short, 0]))
@@ -575,6 +576,33 @@ function retirements(state, r) {
     }
   }
   for (const t of state.retired.slice().reverse()) state.log.unshift(t)
+}
+
+// Pre-season camp, picked on the season-end screen and run before contract talks.
+export const CAMPS = {
+  altitude: { name: 'Altitude camp', desc: 'Every rower gains 2 endurance.' },
+  technique: { name: 'Technique camp', desc: 'Every rower gains 2 technique.' },
+  bonding: { name: 'Team-building week', desc: 'Everyone gains 12 mood, and neighbours in the boat gel as if they had raced together twice more.' },
+}
+export function applyCamp(state) {
+  const k = state.camp
+  state.camp = null
+  if (!CAMPS[k]) return
+  const club = state.player
+  for (const id of club.roster) {
+    const p = P(state, id)
+    if (k === 'altitude') p.endurance = clamp(p.endurance + 2, 1, 99)
+    if (k === 'technique') p.technique = clamp(p.technique + 2, 1, 99)
+    if (k === 'bonding') p.morale = clamp(p.morale + 12, 0, 100)
+  }
+  if (k === 'bonding') {
+    state.gel = state.gel || {}
+    for (let i = 0; i < 7; i++) { const key = pairKey(club.seats[i], club.seats[i + 1]); state.gel[key] = (state.gel[key] || 0) + 2 }
+  }
+  for (const p of club.roster.map(id => P(state, id))) p.salary = salary(p)
+  const line = `Pre-season: the squad went on a ${CAMPS[k].name.toLowerCase()}.`
+  state.retired = (state.retired || []).concat(line)
+  state.log.unshift(line)
 }
 
 // New contracts each season: happy rowers sign on for a little less, unhappy ones ask for more.
