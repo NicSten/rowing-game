@@ -59,7 +59,7 @@ function personCard(p, { picked, sel, compact, action = 'pick', extra = '' } = {
     ? stat('St', p.steering) + stat('Ca', p.calls)
     : stat('Pw', p.power) + stat('Te', p.technique) + stat('En', p.endurance)
   const cond = compact ? stat('Fr', Math.round(p.fresh), 'f') + stat('Md', Math.round(p.morale), 'm') : ''
-  return `<button class="person${picked ? ' picked' : ''}${sel ? ' sel' : ''}" data-a="${action}" data-id="${p.id}">
+  return `<button class="person${picked ? ' picked' : ''}${sel ? ' sel' : ''}"${picked || sel ? ' aria-pressed="true"' : ''} data-a="${action}" data-id="${p.id}">
     <div class="nm">${esc(p.name)}</div><div class="sal">${money(p.salary)}</div>
     ${traitTag(p, !compact)}
     <div class="tiny muted">${p.kind === 'cox' ? 'Cox' : 'Rower'} · ${p.weight} kg · age ${p.age} · OVR ${overall(p)}</div>
@@ -331,8 +331,9 @@ function leagueScreen() {
     ${S.regattas.map((r, i) => {
       const me = r.results && r.results.findIndex(x => x.short === 'YOU')
       return `<tr><td><b>${esc(r.name)}</b><div class="tiny muted">${prestigeText(r.prestige)}</div></td><td class="tiny">${i >= S.week ? 'Forecast: ' : ''}${condText(r.cond)}</td>
-      <td class="tiny">${r.results ? esc(r.results[0].name) + ' ' + fmtTime(r.results[0].time) : ''}</td><td class="tiny">${r.results ? L.ordinal(me + 1) + ' ' + fmtTime(r.results[me].time) : ''}</td></tr>`
+      <td class="tiny">${r.results ? esc(r.results[0].name) + ' ' + fmtTime(r.results[0].time) : ''}</td><td class="tiny">${r.results ? L.ordinal(me + 1) + ' ' + fmtTime(r.results[me].time) : ''}${r.results && r.tip ? `<div class="${r.tip > me + 1 ? 'good' : r.tip < me + 1 ? 'bad' : 'muted'}">tipped ${L.ordinal(r.tip)}</div>` : ''}</td></tr>`
     }).join('')}</table></div>
+    ${tipSummary()}
     ${clubRecords()}
     ${honoursBoard()}
     <h3>News</h3><ul class="notes tiny">${S.log.slice(0, 14).map(l => `<li>${esc(l)}</li>`).join('')}</ul></div></div>${scoutPanel()}${friendlyPanel()}`
@@ -432,6 +433,14 @@ function tipLine() {
   const say = d >= 2 ? 'The crew are buzzing.' : d === 1 ? 'The crew are pleased.' : d === 0 ? 'About what the crew expected.' : d === -1 ? 'The crew are a little flat.' : 'The crew feel they let one slip.'
   return `<p class="tiny ${d > 0 ? 'good' : d < 0 ? 'bad' : 'muted'}">Tipped ${L.ordinal(t.tip)}, finished ${L.ordinal(t.place)}. ${say}</p>`
 }
+// How the season has gone against the form book.
+function tipSummary() {
+  const done = S.regattas.filter(r => r.results && r.tip)
+  if (!done.length) return ''
+  const place = r => r.results.findIndex(x => x.short === 'YOU') + 1
+  const beat = done.filter(r => place(r) < r.tip).length, short = done.filter(r => place(r) > r.tip).length
+  return `<p class="tiny">Against the tip this season: beaten ${beat}, matched ${done.length - beat - short}, fallen short ${short}.</p>`
+}
 function resultsScreen() {
   const r = ui.results
   const me = r.results.findIndex(x => x.short === 'YOU')
@@ -513,6 +522,7 @@ function seasonEnd() {
     <div class="result-place ${me === 0 ? 'good' : ''}">${me === 0 ? 'League champions!' : 'You finished ' + L.ordinal(me + 1)}</div>
     <table class="list">${t.map((r, i) => `<tr class="${r.isPlayer ? 'me' : ''}"><td>${i + 1}</td><td>${esc(r.name)}</td><td>${r.pts}</td></tr>`).join('')}</table>
     ${newHonours()}
+    ${tipSummary()}
     ${S.derby && S.derby.won + S.derby.lost ? `<p>Derby against ${esc(S.derby.name)}: won ${S.derby.won}, lost ${S.derby.lost}.</p>` : ''}
     ${S.awards && S.awards.length ? `<h3>Season awards</h3><div class="awards">${S.awards.map(a => `<div class="award${a.mine ? ' mine' : ''}"><div class="tiny muted">${esc(a.title)}</div><b>${esc(a.who)}</b><div class="tiny">${esc(a.why)}</div></div>`).join('')}</div>` : ''}
     ${S.sponsor && S.sponsor.met !== undefined ? `<div class="record ${S.sponsor.met ? '' : 'miss'}">${S.sponsor.met ? 'Sponsor goal met' : 'Sponsor goal missed'}: ${esc(S.sponsor.text)} Your cap next season is ${money(L.capOf(S, S.player))}.</div>` : ''}

@@ -379,6 +379,7 @@ export function applyResults(state, race) {
   const beat = Math.max(-3, Math.min(3, tip - (pIdx + 1)))
   const delta = Math.round([10, 6, 3, 0, -3, -5, -7, -10][pIdx] / 3 + 3 * beat)
   state.lastTip = { tip, place: pIdx + 1 }
+  reg.tip = tip
   const club = state.player
   const hasJoker = club.seats.some(id => P(state, id).trait === 'joker')
   for (const id of club.roster) {
