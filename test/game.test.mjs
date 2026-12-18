@@ -533,3 +533,42 @@ test('squad requests are judged on race day', () => {
   run()
   assert.ok(s.events.some(e => e.good && /rest week/.test(e.text)))
 })
+
+test('two busy seasons keep every roster and lineup legal', () => {
+  const S = L.newGame(4), club = S.player
+  const pool = S.draftPool.map(id => S.people[id])
+  L.toggleDraft(S, pool.find(p => p.kind === 'cox').id)
+  for (const p of pool.filter(p => p.kind === 'rower').sort((a, b) => a.salary - b.salary).slice(0, 10)) L.toggleDraft(S, p.id)
+  assert.ok(L.finishDraft(S))
+  let flip = 0
+  const check = () => {
+    assert.equal(new Set(club.roster).size, club.roster.length)
+    assert.equal(new Set(club.seats).size, 8)
+    assert.ok(club.seats.every(id => club.roster.includes(id)))
+    const owner = {}
+    for (const c of L.allClubs(S)) {
+      assert.ok(c.seats.every(id => c.roster.includes(id)), c.short)
+      for (const id of c.roster) { assert.ok(!owner[id], 'rower in two clubs'); owner[id] = c.short }
+    }
+    for (const id of S.market) assert.ok(!owner[id], 'market rower on a roster')
+  }
+  for (let season = 0; season < 2; season++) {
+    for (let w = 0; w < 6; w++) {
+      if (S.offer) L.answerOffer(S, flip++ % 2 === 0)
+      if (S.request && S.request.kind === 'rest') club.training[S.request.id] = 'rest'
+      while (club.roster.filter(id => S.people[id].kind === 'rower').length < 8) {
+        const m = S.market.find(id => S.people[id].kind === 'rower'); club.roster.push(m); S.market = S.market.filter(x => x !== m)
+      }
+      if (L.lineupProblems(S, club).length) L.suggestSeats(S, club)
+      check()
+      const prep = L.prepareRace(S)
+      L.applyResults(S, runRace(prep.boats, prep.cond, prep.seed, { starts: prep.starts }))
+      if (S.talkDue) L.crewTalk(S, ['praise', 'demand', 'calm'][w % 3])
+      check()
+    }
+    S.camp = 'bonding'
+    L.newSeason(S)
+    check()
+  }
+  assert.equal(S.history.length, 2)
+})
