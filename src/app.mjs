@@ -100,10 +100,24 @@ function render() {
   const app = $('#app')
   if (!S) return app.innerHTML = startScreen()
   if (ui.race) return
-  if (S.phase === 'draft') return app.innerHTML = draftScreen()
-  if (ui.results) return app.innerHTML = resultsScreen()
+  if (S.phase === 'draft') return app.innerHTML = tip('draft') + draftScreen()
+  if (ui.results) return app.innerHTML = tip('results') + resultsScreen()
   if (S.phase === 'done') return app.innerHTML = seasonEnd()
-  app.innerHTML = { boat: boatScreen, squad: squadScreen, market: marketScreen, league: leagueScreen, help: helpScreen }[ui.tab]()
+  app.innerHTML = tip(ui.tab) + { boat: boatScreen, squad: squadScreen, market: marketScreen, league: leagueScreen, help: helpScreen }[ui.tab]()
+}
+
+// One short coach's tip per screen in a club's first season, until dismissed.
+const TIPS = {
+  draft: 'Pick 8 to 10 rowers and a cox without going over the cap. Cheap rowers with a good personality often beat pricey ones, and a spare or two lets you rest tired legs. "Quick pick for me" fills the squad for you.',
+  boat: 'Seat order matters. Stroke (seat 8) sets the rhythm, seats 3 to 6 are the engine room, and the lines between seats show who rows well together. Tap two rowers to swap them, check the predicted times, then pick a race plan and go to Race day.',
+  squad: 'Set each rower\'s training for the week. Power and endurance work makes them stronger but tires them, and a rower raced while exhausted can get injured. Rest brings freshness back.',
+  market: 'Rival clubs shop here too. Signing someone needs room under the cap, and you can release a rower to free money. Look for personalities that fit your boat, like a Metronome for stroke.',
+  league: 'Tap a rival club to scout their crew and style. The Championship at the end counts double, so there\'s time to catch up.',
+  results: 'Mood follows results, and freshness drops after every race. Check the gaps chart: if you fade late, try an Even pace plan or rest your tired rowers.',
+}
+function tip(k) {
+  if (!S || !TIPS[k] || S.season > 1 || S.noTips || (S.tipsSeen || []).includes(k)) return ''
+  return `<div class="tip"><b>Coach's tip</b><span>${TIPS[k]}</span><span class="tipbtns"><button class="small" data-a="tipok" data-k="${k}">Got it</button><button class="small ghost" data-a="notips">Hide all tips</button></span></div>`
 }
 
 function startScreen() {
@@ -487,6 +501,8 @@ document.addEventListener('click', e => {
     case 'release': { const p = S.people[id]; return ask(`Release ${p.name}? They go back on the market.`, 'Release', () => { const err = L.release(S, id); if (err) toast(err); save() }) }
     case 'continue': ui.results = null; ui.tab = 'boat'; break
     case 'nextseason': L.newSeason(S); ui.tab = 'boat'; ui.hideOff = false; break
+    case 'tipok': S.tipsSeen = [...(S.tipsSeen || []), el.dataset.k]; break
+    case 'notips': S.noTips = true; break
     case 'none': return
   }
   save(); render()

@@ -141,3 +141,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .gapchart text.me{fill:#1a2a36;font-weight:700}
 .gapchart .gl{stroke:#e3e8ec;stroke-width:1}
 .gapchart g:hover polyline:first-of-type{stroke-width:3.5}
+.tip{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;background:#e8f4ea;border:1px solid #b9dcc0;color:#1f4d2b;border-radius:10px;padding:10px 12px;margin-bottom:12px;font-size:14px}
+.tip>span:first-of-type{flex:1 1 300px}
+.tipbtns{display:flex;gap:6px}
+button.ghost{background:transparent;border-color:transparent;color:inherit;text-decoration:underline}
