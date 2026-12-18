@@ -18,11 +18,16 @@ const NOMINAL_MASS = 8 * 85 + 55 + 96
 
 const sd = xs => { const m = xs.reduce((a, b) => a + b, 0) / xs.length; return Math.sqrt(xs.reduce((a, b) => a + (b - m) ** 2, 0) / xs.length) }
 
-export function pairScore(a, b, bonds = []) {
+export const pairKey = (a, b) => a < b ? a + '-' + b : b + '-' + a
+// Neighbours who have raced side by side many times row as one.
+export const gelBonus = n => n >= 10 ? 0.3 : n >= 6 ? 0.2 : n >= 3 ? 0.1 : 0
+export function pairScore(a, b, bonds = [], gel = {}) {
   const out = []
   if (a.trait === 'lone' || b.trait === 'lone') return { score: 0, why: [] }
   const bond = bonds.find(x => (x.a === a.id && x.b === b.id) || (x.a === b.id && x.b === a.id))
   if (bond) out.push(bond.kind === 'friends' ? [1.5, 'old friends'] : [-2, 'bitter rivals'])
+  const together = gel[pairKey(a.id, b.id)] || 0
+  if (gelBonus(together)) out.push([gelBonus(together), `${together} races side by side`])
   const has = t => a.trait === t || b.trait === t
   const both = t => a.trait === t && b.trait === t
   if (a.trait === 'joker') out.push([1, a.name.split(' ')[0] + ' keeps it light'])
@@ -78,7 +83,7 @@ export function analyze(boat, cond) {
   const pairs = []
   let chem = 0
   for (let i = 0; i < 7; i++) {
-    const ps = pairScore(R[i], R[i + 1], boat.bonds)
+    const ps = pairScore(R[i], R[i + 1], boat.bonds, boat.gel)
     pairs.push({ seats: [i + 1, i + 2], ...ps })
     chem += ps.score
   }

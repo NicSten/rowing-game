@@ -182,7 +182,7 @@ function boatScreen() {
     if (s > 1) {
       const pr = a.pairs[s - 2]
       const cls = pr.score > 0 ? 'pos' : pr.score < 0 ? 'neg' : ''
-      html += `<div class="link ${cls}">${pr.score ? (pr.score > 0 ? '+' : '') + pr.score + ' ' + esc(pr.why.join(', ')) : '<span class="muted">no chemistry</span>'}</div>`
+      html += `<div class="link ${cls}">${pr.score ? (pr.score > 0 ? '+' : '') + Math.round(pr.score * 10) / 10 + ' ' + esc(pr.why.join(', ')) : '<span class="muted">no chemistry</span>'}</div>`
     }
   }
   const bench = club.roster.filter(id => !club.seats.includes(id)).map(id => S.people[id])
@@ -209,7 +209,7 @@ function boatScreen() {
       </div>
       ${sponsorPanel()}
       <div class="panel"><h3>Crew report</h3>
-        <div class="tiny">Chemistry <b class="${a.chem >= 0 ? 'good' : 'bad'}">${a.chem > 0 ? '+' : ''}${a.chem}</b> · Rhythm <b>${Math.round(a.rhythm)}</b> · Set <b>${Math.round(a.set)}</b> · Boat ${Math.round(a.mass)} kg</div>
+        <div class="tiny">Chemistry <b class="${a.chem >= 0 ? 'good' : 'bad'}">${a.chem > 0 ? '+' : ''}${Math.round(a.chem * 10) / 10}</b> · Rhythm <b>${Math.round(a.rhythm)}</b> · Set <b>${Math.round(a.set)}</b> · Boat ${Math.round(a.mass)} kg</div>
         ${(() => { const w = seats.filter(p => p.injured || p.fresh < 55 || p.morale < 40); return w.length ? `<p class="tiny bad">Watch: ${w.map(p => esc(first(p)) + (p.injured ? ' is injured' : p.fresh < 55 ? ' is tired' : ' is unhappy')).join(', ')}.</p>` : '' })()}
         ${good.length ? `<ul class="notes good tiny">${good.map(n => `<li>${esc(n.who)}: ${esc(n.text)}</li>`).join('')}</ul>` : ''}
         ${bad.length ? `<ul class="notes bad tiny">${bad.map(n => `<li>${esc(n.who)}: ${esc(n.text)}</li>`).join('')}</ul>` : ''}
@@ -313,14 +313,14 @@ function scoutPanel() {
   const a = analyze(L.boatOf(S, c), { ...L.raceCond(S) })
   return `<div class="panel" id="scout"><div class="bar"><h2 style="flex:1"><span class="dot" style="background:${c.color}"></span>Scouting ${esc(c.name)}</h2><button class="small" data-a="scout" data-short="">Close</button></div>
     ${CLUB_STYLES[c.style] ? `<p><b>${esc(CLUB_STYLES[c.style].name)}.</b> ${esc(CLUB_STYLES[c.style].desc)} Favourite plan: ${esc(PLANS[CLUB_STYLES[c.style].plan].name)}.</p>` : ''}
-    <p class="tiny muted">Their last lineup, stroke first. They reshuffle on race day. Chemistry ${a.chem > 0 ? '+' : ''}${a.chem} · Payroll ${money(L.payroll(S, c))}</p>
+    <p class="tiny muted">Their last lineup, stroke first. They reshuffle on race day. Chemistry ${a.chem > 0 ? '+' : ''}${Math.round(a.chem * 10) / 10} · Payroll ${money(L.payroll(S, c))}</p>
     <div class="cards">${[S.people[c.cox], ...c.seats.slice().reverse().map(id => S.people[id])].map(p => personCard(p, { compact: true, action: 'none' })).join('')}</div></div>`
 }
 
 function helpScreen() {
   return `<div class="panel help"><h2>How to play</h2>
   <p><b>The boat.</b> An eight has 8 rowers and a cox. Seat 8 is <b>stroke</b>: they set the rhythm, so put your best technician there. Seats 3 to 6 are the <b>engine room</b>, where power counts most. Seats 1 and 2, the <b>bow pair</b>, keep the boat level.</p>
-  <p><b>Speed</b> comes from power for the boat's weight, technique, the stroke's rhythm, and how well the crew matches (similar technique and weight make a better "set"). Mood and freshness scale everyone's power. Racing a rower whose freshness is below 40 can injure them: an injured rower rows at 85% and only heals while resting on the bench.</p>
+  <p><b>Speed</b> comes from power for the boat's weight, technique, the stroke's rhythm, and how well the crew matches (similar technique and weight make a better "set"). Neighbours who race side by side again and again also gel a little (from 3 races together), so a settled lineup pays off. Mood and freshness scale everyone's power. Racing a rower whose freshness is below 40 can injure them: an injured rower rows at 85% and only heals while resting on the bench.</p>
   <p><b>Friendly races</b>: on the League tab, copy your crew code and send it to a friend, or paste theirs to race your eight against theirs. Friendlies don't count and don't tire anyone.</p>
   <p><b>Boathouse upgrades</b>: every regatta pays prize money into club funds. On the Squad tab you can spend it on a faster boat, a gym for better training, or a physio who prevents and heals injuries.</p>
   <p><b>Sponsor</b>: each season your sponsor sets one goal, shown on the Boat screen. Meet it and your salary cap grows next season; miss it and it shrinks a little.</p>

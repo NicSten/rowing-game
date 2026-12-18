@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { rng, makeRower, makeCox, resetIds } from '../src/data.mjs'
-import { analyze, predict, runRace, createRace, stepRace, callPower10 } from '../src/sim.mjs'
+import { analyze, predict, runRace, createRace, stepRace, callPower10, pairKey } from '../src/sim.mjs'
 import * as L from '../src/league.mjs'
 import { exportCrew, importCrew } from '../src/share.mjs'
 
@@ -278,4 +278,22 @@ test('honours are earned once and the board fills over seasons', () => {
   assert.ok(s.honours.dynasty)
   assert.equal(s.honours.firstwin.season, 1, 'first honour keeps its season')
   assert.ok(Object.keys(s.honours).length > n)
+})
+
+test('a settled lineup gels: neighbours who race together gain a little chemistry', () => {
+  const s = L.newGame(14)
+  const pool = s.draftPool.map(id => s.people[id])
+  L.toggleDraft(s, pool.find(p => p.kind === 'cox').id)
+  for (const p of pool.filter(p => p.kind === 'rower').sort((a, b) => a.salary - b.salary).slice(0, 8)) L.toggleDraft(s, p.id)
+  assert.ok(L.finishDraft(s))
+  const c = L.raceCond(s)
+  const chem0 = analyze(L.boatOf(s, s.player), c).chem
+  for (let w = 0; w < 3; w++) { const { cond, seed, boats } = L.prepareRace(s); L.applyResults(s, runRace(boats, cond, seed)) }
+  const [a, b] = s.player.seats
+  assert.equal(s.gel[pairKey(a, b)], 3)
+  const chem3 = analyze(L.boatOf(s, s.player), c).chem
+  const lone = s.player.seats.filter(id => s.people[id].trait === 'lone').length
+  assert.ok(chem3 > chem0 || lone > 0, `${chem0} -> ${chem3}`)
+  assert.ok(chem3 - chem0 <= 0.7 + 1e-9)
+  assert.ok(analyze(L.boatOf(s, s.player), c).pairs.some(p => p.why.some(w => /side by side/.test(w))) || lone > 0)
 })

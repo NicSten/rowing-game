@@ -1,6 +1,6 @@
 // Season, clubs, training, transfers and standings.
 import { rng, pick, between, clamp, makeRower, makeCox, resetIds, peekId, CLUBS, CLUB_STYLES, salary, overall } from './data.mjs'
-import { predict, PLANS, fmtTime } from './sim.mjs'
+import { predict, PLANS, fmtTime, pairKey } from './sim.mjs'
 
 export const CAP = 90000
 // The player's cap moves with sponsor goals; rival clubs always use CAP.
@@ -113,6 +113,7 @@ export function boatOf(state, club) {
     name: club.name, short: club.short, color: club.color, plan: club.plan, isPlayer: !!club.isPlayer,
     rowers: club.seats.map(id => P(state, id)), cox: P(state, club.cox), gear: club.isPlayer ? upg(state, 'boat') : rivalGear(state),
     bonds: (state.bonds || []).filter(x => club.seats.includes(x.a) && club.seats.includes(x.b)),
+    gel: club.isPlayer ? (state.gel || {}) : {},
   }
 }
 
@@ -293,6 +294,10 @@ export function applyResults(state, race) {
     if (pIdx < 3) p.stats.podiums++
   }
   raceHonours(state, order, pIdx)
+  // neighbours in the boat gel a little more with every race together
+  state.gel = state.gel || {}
+  const seats = state.player.seats
+  for (let i = 0; i < 7; i++) { const k = pairKey(seats[i], seats[i + 1]); state.gel[k] = (state.gel[k] || 0) + 1 }
   const delta = [10, 6, 3, 0, -3, -5, -7, -10][pIdx]
   const club = state.player
   const hasJoker = club.seats.some(id => P(state, id).trait === 'joker')
