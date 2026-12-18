@@ -47,14 +47,25 @@ const LAST = ['Ashby', 'Barrow', 'Coldwell', 'Dunmore', 'Eastlake', 'Fairbairn',
   'Pike', 'Rook', 'Sedge', 'Tidwell', 'Weir', 'Wake', 'Bly', 'Crane', 'Drummond', 'Flint', 'Grebe', 'Holt', 'Lund', 'Mallory', 'Rowe', 'Stenholm', 'Tarn', 'Whitlock']
 
 export const CLUBS = [
-  { name: 'Grey Heron BC', short: 'HER', color: '#7f8c99' },
-  { name: 'Kettle Falls RC', short: 'KET', color: '#c0392b' },
-  { name: 'Lakemoor RC', short: 'LAK', color: '#16a085' },
-  { name: 'Ironbridge BC', short: 'IRN', color: '#34495e' },
-  { name: 'Marsh Lane RC', short: 'MAR', color: '#8e6c3a' },
-  { name: 'Northwick BC', short: 'NOR', color: '#6c3483' },
-  { name: 'Ashford Ferry RC', short: 'ASH', color: '#d68910' },
+  { name: 'Grey Heron BC', short: 'HER', color: '#7f8c99', style: 'technique' },
+  { name: 'Kettle Falls RC', short: 'KET', color: '#c0392b', style: 'power' },
+  { name: 'Lakemoor RC', short: 'LAK', color: '#16a085', style: 'distance' },
+  { name: 'Ironbridge BC', short: 'IRN', color: '#34495e', style: 'heavy' },
+  { name: 'Marsh Lane RC', short: 'MAR', color: '#8e6c3a', style: 'sprint' },
+  { name: 'Northwick BC', short: 'NOR', color: '#6c3483', style: 'oldguard' },
+  { name: 'Ashford Ferry RC', short: 'ASH', color: '#d68910', style: 'starters' },
 ]
+
+// How each rival club likes to build and race. value() tilts who they sign; plan is their favourite race plan.
+export const CLUB_STYLES = {
+  technique: { name: 'Technicians', desc: 'Sign clean, technical rowers and rarely miss a stroke.', plan: 'even', value: p => p.technique * 1.4 + p.power * 0.8 + p.endurance * 0.8 },
+  power: { name: 'Engine room', desc: 'Load the boat with raw power.', plan: 'fast', value: p => p.power * 1.5 + p.technique * 0.7 + p.endurance * 0.8 },
+  distance: { name: 'Distance crew', desc: 'Fit, steady crews that never fade.', plan: 'even', value: p => p.endurance * 1.5 + p.power * 0.8 + p.technique * 0.7 },
+  heavy: { name: 'Heavyweights', desc: 'Big, strong crews that love a headwind.', plan: 'even', value: p => p.power * 1.2 + p.weight * 0.6 + p.technique * 0.6 + p.endurance * 0.6 },
+  sprint: { name: 'Sprinters', desc: 'Sit in the pack and kick hard for the line.', plan: 'kick', value: p => p.power * 1.1 + p.endurance * 1.1 + p.technique * 0.8 + (p.trait === 'closer' ? 25 : 0) },
+  oldguard: { name: 'Old guard', desc: 'Trust experience over youth.', plan: 'even', value: p => p.power + p.technique + p.endurance + (p.trait === 'veteran' || p.trait === 'captain' ? 25 : 0) - (p.trait === 'rookie' ? 20 : 0) },
+  starters: { name: 'Fast starters', desc: 'Go out hard and dare you to catch them.', plan: 'fast', value: p => p.power * 1.2 + p.technique + p.endurance * 0.8 + (p.trait === 'hothead' ? 15 : 0) },
+}
 
 let nextId = 1
 export const resetIds = n => { nextId = n }

@@ -85,6 +85,7 @@ export class RaceView {
       } else {
         ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fillRect(x - 1, top - 14, 2, H - top + 14)
       }
+      if (x < 76 || x > W - 30) continue // keep labels clear of the lane tags and the edge
       ctx.fillStyle = '#fff'; ctx.font = 'bold 13px system-ui'; ctx.textAlign = 'center'
       ctx.fillText(m === COURSE ? 'FINISH' : m === 0 ? 'START' : m + ' m', x, top - 3)
     }

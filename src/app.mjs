@@ -1,4 +1,4 @@
-import { TRAITS, COX_TRAITS, SEAT_NAMES, overall } from './data.mjs'
+import { TRAITS, COX_TRAITS, SEAT_NAMES, CLUB_STYLES, CLUBS, overall } from './data.mjs'
 import { analyze, predict, PLANS, CONDITIONS, createRace, fmtTime } from './sim.mjs'
 import * as L from './league.mjs'
 import { Commentator } from './commentary.mjs'
@@ -13,7 +13,17 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;',
 const money = n => '$' + (n / 1000).toFixed(1) + 'k'
 const first = p => p.name.split(' ')[0]
 
-function load() { try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.version === 1) return s } catch { } return null }
+function load() {
+  try {
+    const s = JSON.parse(localStorage.getItem(KEY))
+    if (s && s.version === 1) {
+      // saves from before club styles existed
+      for (const c of s.clubs) if (!c.style) c.style = (CLUBS.find(x => x.short === c.short) || {}).style
+      return s
+    }
+  } catch { }
+  return null
+}
 function save() { try { if (S) localStorage.setItem(KEY, JSON.stringify(S)) } catch { } }
 // in-page yes/no box (window.confirm is blocked in some embedded frames)
 function ask(text, yes, onYes) {
@@ -215,7 +225,7 @@ function marketScreen() {
 function leagueScreen() {
   const t = L.table(S)
   return `<div class="grid2"><div class="panel"><h2>Standings</h2>
-    <table class="list"><tr><th>#</th><th>Club</th><th>Points</th></tr>${t.map((r, i) => `<tr class="${r.isPlayer ? 'me' : ''}"><td>${i + 1}</td><td><span class="dot" style="background:${r.color}"></span>${r.isPlayer ? esc(r.name) : `<a href="#" data-a="scout" data-short="${r.short}">${esc(r.name)}</a>`}</td><td>${r.pts}</td></tr>`).join('')}</table>
+    <table class="list"><tr><th>#</th><th>Club</th><th>Points</th></tr>${t.map((r, i) => `<tr class="${r.isPlayer ? 'me' : ''}"><td>${i + 1}</td><td><span class="dot" style="background:${r.color}"></span>${r.isPlayer ? esc(r.name) : `<a href="#" data-a="scout" data-short="${r.short}">${esc(r.name)}</a>${styleName(r.short)}`}</td><td>${r.pts}</td></tr>`).join('')}</table>
     <p class="tiny muted">Tap a rival to scout their crew. Points per race: ${L.POINTS.join(', ')}. The Championship counts double.</p></div>
     <div class="panel"><h2>Season ${S.season}</h2>
     <div class="scroll"><table class="list"><tr><th>Regatta</th><th>Conditions</th><th>Winner</th><th>You</th></tr>
@@ -237,11 +247,17 @@ function clubRecords() {
     ${h.map(x => `<li>Season ${x.season}: you finished ${L.ordinal(x.place)} with ${x.pts} pts${x.place === 1 ? ' 🏆' : ` (champions: ${esc(x.champion)})`}</li>`).join('')}</ul>`
 }
 
+function styleName(short) {
+  const c = S.clubs.find(x => x.short === short), st = c && CLUB_STYLES[c.style]
+  return st ? ` <span class="tiny muted">${esc(st.name)}</span>` : ''
+}
+
 function scoutPanel() {
   const c = S.clubs.find(x => x.short === ui.scout)
   if (!c) return ''
   const a = analyze(L.boatOf(S, c), { ...L.raceCond(S) })
   return `<div class="panel" id="scout"><div class="bar"><h2 style="flex:1"><span class="dot" style="background:${c.color}"></span>Scouting ${esc(c.name)}</h2><button class="small" data-a="scout" data-short="">Close</button></div>
+    ${CLUB_STYLES[c.style] ? `<p><b>${esc(CLUB_STYLES[c.style].name)}.</b> ${esc(CLUB_STYLES[c.style].desc)} Favourite plan: ${esc(PLANS[CLUB_STYLES[c.style].plan].name)}.</p>` : ''}
     <p class="tiny muted">Their last lineup, stroke first. They reshuffle on race day. Chemistry ${a.chem > 0 ? '+' : ''}${a.chem} · Payroll ${money(L.payroll(S, c))}</p>
     <div class="cards">${[S.people[c.cox], ...c.seats.slice().reverse().map(id => S.people[id])].map(p => personCard(p, { compact: true, action: 'none' })).join('')}</div></div>`
 }

@@ -1,12 +1,12 @@
 // Season, clubs, training, transfers and standings.
-import { rng, pick, between, clamp, makeRower, makeCox, resetIds, peekId, CLUBS, salary, overall } from './data.mjs'
+import { rng, pick, between, clamp, makeRower, makeCox, resetIds, peekId, CLUBS, CLUB_STYLES, salary, overall } from './data.mjs'
 import { predict, PLANS, fmtTime } from './sim.mjs'
 
 export const CAP = 90000
 export const MAX_ROWERS = 10
 export const DIFFICULTY = {
   easy: { name: 'Easy', desc: 'Rival clubs spend less and plan less.', capOff: -16000, step: 1500, iters: 0.4, grow: -0.15, lvl: 0, pool: 22 },
-  normal: { name: 'Normal', desc: 'A fair fight.', capOff: -9000, step: 1500, iters: 1, grow: 0, lvl: 0, pool: 22 },
+  normal: { name: 'Normal', desc: 'A fair fight.', capOff: -7500, step: 1250, iters: 1, grow: 0, lvl: 0, pool: 22 },
   hard: { name: 'Hard', desc: 'Rivals spend to the cap, seat crews carefully and improve faster.', capOff: -2500, step: 350, iters: 3, grow: 0.2, lvl: 0, pool: 34 },
 }
 const diff = state => DIFFICULTY[state.difficulty] || DIFFICULTY.normal
@@ -72,6 +72,7 @@ export const bondsOf = (state, id) => (state.bonds || []).filter(x => x.a === id
 const rnd = state => rng((state.seed + 7919 * ++state.rngCount) >>> 0)
 const P = (state, id) => state.people[id]
 export const payroll = (state, club) => [...club.roster, club.cox].filter(Boolean).reduce((a, id) => a + P(state, id).salary, 0)
+const styleValue = club => { const st = CLUB_STYLES[club.style]; return st ? p => st.value(p) : overall }
 export const allClubs = state => [state.player, ...state.clubs]
 
 function aiDraft(state, club, pool, coxes, cap, r) {
@@ -89,11 +90,12 @@ function aiDraft(state, club, pool, coxes, cap, r) {
   club.roster = rowers.slice(0, 9).map(p => p.id)
   // spend what's left upgrading the weakest seat
   for (let k = 0; k < 30; k++) {
-    const mine = club.roster.map(id => state.people[id]).sort((a, b) => overall(a) - overall(b))
+    const v = styleValue(club)
+    const mine = club.roster.map(id => state.people[id]).sort((a, b) => v(a) - v(b))
     const spare = cap - cox.salary - mine.reduce((a, p) => a + p.salary, 0)
     const worst = mine[0]
-    const up = rowers.filter(p => !club.roster.includes(p.id) && overall(p) > overall(worst) && p.salary <= worst.salary + spare)
-      .sort((a, b) => overall(b) - overall(a))[0]
+    const up = rowers.filter(p => !club.roster.includes(p.id) && v(p) > v(worst) && p.salary <= worst.salary + spare)
+      .sort((a, b) => v(b) - v(a))[0]
     if (!up) break
     club.roster = club.roster.map(id => id === worst.id ? up.id : id)
   }
@@ -244,7 +246,8 @@ export function prepareRace(state) {
   const cond = raceCond(state)
   for (const c of state.clubs) {
     optimizeSeats(state, c, cond, Math.round((25 + c.level * 10) * diff(state).iters))
-    c.plan = pick(r, Object.keys(PLANS))
+    const st = CLUB_STYLES[c.style]
+    c.plan = st && r() < 0.6 ? st.plan : pick(r, Object.keys(PLANS))
   }
   const boats = allClubs(state).map(c => boatOf(state, c))
   let starts = null
@@ -381,9 +384,10 @@ function crewEvents(state, r) {
 }
 
 function aiShop(state, c, r) {
-  const worst = c.roster.map(id => P(state, id)).sort((a, b) => overall(a) - overall(b))[0]
+  const v = styleValue(c)
+  const worst = c.roster.map(id => P(state, id)).sort((a, b) => v(a) - v(b))[0]
   const room = CAP - payroll(state, c) + worst.salary
-  const cand = state.market.map(id => P(state, id)).filter(p => p.kind === 'rower' && p.salary <= room && overall(p) > overall(worst) + 3)
+  const cand = state.market.map(id => P(state, id)).filter(p => p.kind === 'rower' && p.salary <= room && overall(p) > overall(worst) + 3 && v(p) > v(worst))
   if (!cand.length) return
   const p = pick(r, cand)
   c.roster = c.roster.filter(x => x !== worst.id).concat(p.id)
