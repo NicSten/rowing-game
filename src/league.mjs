@@ -462,6 +462,7 @@ export function newSeason(state) {
   }
   for (const c of state.clubs) c.level++
   retirements(state, r)
+  contractTalks(state)
   state.regattas = REGATTAS.map(([name, prestige]) => ({ name, prestige, cond: rollCond(r), results: null }))
   state.standings = Object.fromEntries(allClubs(state).map(c => [c.short, 0]))
   refreshMarket(state)
@@ -561,6 +562,24 @@ function retirements(state, r) {
     }
   }
   for (const t of state.retired.slice().reverse()) state.log.unshift(t)
+}
+
+// New contracts each season: happy rowers sign on for a little less, unhappy ones ask for more.
+export const LOYAL = 0.9, GRUMPY = 1.12
+export function contractTalks(state) {
+  const club = state.player, happy = [], grumpy = []
+  for (const id of [...club.roster, club.cox].filter(Boolean)) {
+    const p = P(state, id)
+    if (p.morale >= 70) { p.salary = Math.max(800, Math.round(p.salary * LOYAL / 100) * 100); happy.push(p.name) }
+    else if (p.morale < 35) { p.salary = Math.round(p.salary * GRUMPY / 100) * 100; grumpy.push(p.name) }
+  }
+  const news = []
+  if (happy.length) news.push(`Happy to stay: ${happy.join(', ')} signed on for 10% less than their market rate.`)
+  if (grumpy.length) news.push(`Asking for more: ${grumpy.join(', ')} wanted 12% over their market rate to stay.`)
+  const over = payroll(state, club) - capOf(state, club)
+  if (over > 0) news.push(`New contracts put you ${'$' + over.toLocaleString('en-US')} over the cap. Release someone in the Market before the first race.`)
+  state.retired = (state.retired || []).concat(news)
+  for (const t of news.slice().reverse()) state.log.unshift(t)
 }
 
 function universityClass(state, r) {

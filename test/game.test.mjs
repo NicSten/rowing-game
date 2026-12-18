@@ -312,3 +312,19 @@ test('a derby rival is set each season and its result moves the squad mood', () 
   assert.notEqual(s.derby.club, first)
   assert.equal(s.derby.won + s.derby.lost, 0)
 })
+
+test('happy rowers sign on for less and unhappy ones ask for more', () => {
+  const s = L.newGame(21)
+  const pool = s.draftPool.map(id => s.people[id])
+  L.toggleDraft(s, pool.find(p => p.kind === 'cox').id)
+  for (const p of pool.filter(p => p.kind === 'rower').sort((a, b) => a.salary - b.salary).slice(0, 8)) L.toggleDraft(s, p.id)
+  assert.ok(L.finishDraft(s))
+  const [a, b, c] = s.player.roster.map(id => s.people[id])
+  a.morale = 90; b.morale = 10; c.morale = 50
+  const [sa, sb, sc] = [a.salary, b.salary, c.salary]
+  L.contractTalks(s)
+  assert.ok(a.salary < sa || a.salary === 800)
+  assert.ok(b.salary > sb)
+  assert.equal(c.salary, sc)
+  assert.ok(s.retired.some(t => /Happy to stay/.test(t)) && s.retired.some(t => /Asking for more/.test(t)))
+})

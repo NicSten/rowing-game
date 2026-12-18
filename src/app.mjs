@@ -228,7 +228,7 @@ function squadScreen() {
   const rows = club.roster.map(id => S.people[id]).sort((a, b) => club.seats.indexOf(b.id) - club.seats.indexOf(a.id))
   const meter = (v, c) => `<span class="meter"><u style="width:${v}%;background:${c}"></u></span> ${Math.round(v)}`
   return `<div class="panel"><h2>Squad & training</h2>
-    <p class="tiny muted">Pick each rower's training for this week. Hard work builds stats but costs freshness, and tired rowers start races with less in the tank. Rest brings them back. Rookies learn twice as fast; Veterans recover slowly.</p>
+    <p class="tiny muted">Pick each rower's training for this week. Hard work builds stats but costs freshness, and tired rowers start races with less in the tank. Rest brings them back. Rookies learn twice as fast; Veterans recover slowly. Rowers who end the season in a good mood sign their next contract for less.</p>
     ${capBar(club)}
     <div class="scroll"><table class="list"><tr><th>Rower</th><th>Seat</th><th>Personality</th><th>Pw</th><th>Te</th><th>En</th><th>Kg</th><th>Fresh</th><th>Mood</th><th>This week</th><th></th></tr>
     ${rows.map(p => {
@@ -327,6 +327,7 @@ function helpScreen() {
   <p><b>Boathouse upgrades</b>: every regatta pays prize money into club funds. On the Squad tab you can spend it on a faster boat, a gym for better training, or a physio who prevents and heals injuries.</p>
   <p><b>Derby</b>: each season one rival club is your derby rival. Finishing ahead of them lifts the whole squad's mood, and finishing behind them dents it.</p>
   <p><b>Sponsor</b>: each season your sponsor sets one goal, shown on the Boat screen. Meet it and your salary cap grows next season; miss it and it shrinks a little.</p>
+  <p><b>New contracts</b>: at the start of each season every salary is reset to the rower's market rate. Rowers in a good mood (70 or more) sign on for 10% less, and unhappy ones (under 35) ask for 12% more, so keeping the squad happy saves cap money.</p>
   <p><b>The bench</b>: rowers left out of the boat lose a little mood each race (a Prima Donna a lot, a Rookie hardly at all). One left out for a while with low mood asks for a seat, and leaves for the market if you keep them on the bench.</p>
   <p><b>Chemistry.</b> Neighbours affect each other. A Joker gets on with anyone, a Veteran calms a Rookie, two Hotheads argue, and very different weights or styles side by side cost speed. The crew report shows every effect live as you shuffle seats.</p>
   <p><b>Race day.</b> Pick a race plan. During the race you can call up to two <b>Power 10s</b> for a short surge, and set the pace: <b>Ease</b> saves energy, <b>Push</b> goes faster but burns it. Every crew burns energy, and an empty crew fades badly at the end. Watch the energy bar.</p>
