@@ -269,8 +269,8 @@ function marketScreen() {
 function leagueScreen() {
   const t = L.table(S)
   return `<div class="grid2"><div class="panel"><h2>Standings</h2>
-    <table class="list"><tr><th>#</th><th>Club</th><th>Points</th></tr>${t.map((r, i) => `<tr class="${r.isPlayer ? 'me' : ''}"><td>${i + 1}</td><td><span class="dot" style="background:${r.color}"></span>${r.isPlayer ? esc(r.name) : `<a href="#" data-a="scout" data-short="${r.short}">${esc(r.name)}</a>${S.derby && S.derby.club === r.short ? ' <span class="badge">Derby</span>' : ''}${styleName(r.short)}`}</td><td>${r.pts}</td></tr>`).join('')}</table>
-    <p class="tiny muted">Tap a rival to scout their crew. Points per race: ${L.POINTS.join(', ')}. The Championship counts double.</p></div>
+    <table class="list"><tr><th>#</th><th>Club</th><th>Points</th><th class="tiny">Vs you</th></tr>${t.map((r, i) => `<tr class="${r.isPlayer ? 'me' : ''}"><td>${i + 1}</td><td><span class="dot" style="background:${r.color}"></span>${r.isPlayer ? esc(r.name) : `<a href="#" data-a="scout" data-short="${r.short}">${esc(r.name)}</a>${S.derby && S.derby.club === r.short ? ' <span class="badge">Derby</span>' : ''}${styleName(r.short)}`}</td><td>${r.pts}</td><td class="tiny muted">${!r.isPlayer && S.h2h && S.h2h[r.short] ? `${S.h2h[r.short].w}–${S.h2h[r.short].l}` : ''}</td></tr>`).join('')}</table>
+    <p class="tiny muted">Tap a rival to scout their crew. "Vs you" counts the races you finished ahead of them and behind them, across all seasons. Points per race: ${L.POINTS.join(', ')}. The Championship counts double.</p></div>
     <div class="panel"><h2>Season ${S.season}</h2>
     <div class="scroll"><table class="list"><tr><th>Regatta</th><th>Conditions</th><th>Winner</th><th>You</th></tr>
     ${S.regattas.map((r, i) => {
@@ -316,6 +316,7 @@ function scoutPanel() {
   const a = analyze(L.boatOf(S, c), { ...L.raceCond(S) })
   return `<div class="panel" id="scout"><div class="bar"><h2 style="flex:1"><span class="dot" style="background:${c.color}"></span>Scouting ${esc(c.name)}</h2><button class="small" data-a="scout" data-short="">Close</button></div>
     ${CLUB_STYLES[c.style] ? `<p><b>${esc(CLUB_STYLES[c.style].name)}.</b> ${esc(CLUB_STYLES[c.style].desc)} Favourite plan: ${esc(PLANS[CLUB_STYLES[c.style].plan].name)}.</p>` : ''}
+    ${(() => { const h = S.h2h && S.h2h[c.short]; return h ? `<p>Your record against them: <b>${h.w} won, ${h.l} lost</b>${h.w > h.l ? ', you have the upper hand' : h.l > h.w ? ', they have the upper hand' : ''}.</p>` : '' })()}
     <p class="tiny muted">Their last lineup, stroke first. They reshuffle on race day. Chemistry ${a.chem > 0 ? '+' : ''}${Math.round(a.chem * 10) / 10} · Payroll ${money(L.payroll(S, c))}</p>
     <div class="cards">${[S.people[c.cox], ...c.seats.slice().reverse().map(id => S.people[id])].map(p => personCard(p, { compact: true, action: 'none' })).join('')}</div></div>`
 }

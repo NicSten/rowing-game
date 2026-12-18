@@ -391,3 +391,16 @@ test('a saved lineup comes back, and says who has left', () => {
   s.player.roster = s.player.roster.filter(id => id !== gone)
   assert.match(L.loadLineup(s, 'A'), /left the club/)
 })
+
+test('head-to-head records count every rival in every race', () => {
+  const s = L.newGame(29)
+  const pool = s.draftPool.map(id => s.people[id])
+  L.toggleDraft(s, pool.find(p => p.kind === 'cox').id)
+  for (const p of pool.filter(p => p.kind === 'rower').sort((a, b) => a.salary - b.salary).slice(0, 8)) L.toggleDraft(s, p.id)
+  assert.ok(L.finishDraft(s))
+  for (let w = 0; w < 2; w++) { const { cond, seed, boats } = L.prepareRace(s); L.applyResults(s, runRace(boats, cond, seed)) }
+  assert.equal(Object.keys(s.h2h).length, 7)
+  for (const h of Object.values(s.h2h)) assert.equal(h.w + h.l, 2)
+  const placeSum = Object.values(s.h2h).reduce((a, h) => a + h.l, 0)
+  assert.ok(placeSum >= 0 && placeSum <= 14)
+})

@@ -312,6 +312,13 @@ export function applyResults(state, race) {
     if (pIdx < 3) p.stats.podiums++
   }
   starOfRace(state, order[pIdx])
+  // head-to-head record against every rival club, kept across seasons
+  state.h2h = state.h2h || {}
+  order.forEach((o, i) => {
+    if (i === pIdx) return
+    const h = state.h2h[o.boat.short] = state.h2h[o.boat.short] || { w: 0, l: 0 }
+    if (i > pIdx) h.w++; else h.l++
+  })
   raceHonours(state, order, pIdx)
   derbyResult(state, order, pIdx)
   // neighbours in the boat gel a little more with every race together
