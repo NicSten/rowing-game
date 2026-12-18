@@ -16,11 +16,12 @@ A rowing management game. Draft an eight (8 rowers and a cox) under a salary cap
 - **Race chart:** every result shows how far each crew was behind the leader at each 500 m mark.
 - **Commentary and sound:** a live commentary ticker, a start horn, stroke splashes and Power 10 calls (with a mute button).
 - **Season:** points 10-8-6-5-4-3-2-1, the Championship counts double. Season awards, club records and career stats for every rower. Then a new season: everyone ages, Rookies grow up, older rowers retire, new graduates arrive and rivals get stronger. On Normal and Hard, rival clubs also buy faster boats as the seasons go by.
+- **Derby:** each season one rival is your derby rival; beating them lifts the squad's mood, losing dents it.
 - **Sponsor goals:** each season brings one goal (top 3, a regatta win, beat a named rival and so on). Meeting it raises your cap for next season.
 - **Friendly races:** the League tab shows your crew as a code. Send it to a friend; they paste it into their game to race your eight against theirs. Friendlies don't affect the league.
 - **Coach's tips:** a short tip on each screen during your first season, which you can dismiss or switch off.
 - **Boathouse upgrades:** prize money buys a faster racing shell, a gym and a physio.
-- **Honours board:** eleven one-off achievements, from a first win to a Dynasty, shown on the League tab.
+- **Honours board:** twelve one-off achievements, from a first win to a Dynasty, shown on the League tab.
 - **Backups:** download your save as a file from the Help tab and load it on another device (or from the start screen).
 - **Difficulty:** Easy, Normal or Hard, picked when you start.
 

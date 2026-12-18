@@ -155,3 +155,4 @@ button.ghost{background:transparent;border-color:transparent;color:inherit;text-
 .filebtn{display:inline-block;cursor:pointer;margin-left:8px;padding:6px 12px;border:1px solid var(--line);border-radius:8px;font-size:14px}
 .filebtn:focus-within{outline:2px solid #1565c0}
 .vh{position:absolute;opacity:0;width:1px;height:1px;overflow:hidden}
+.badge{display:inline-block;font-size:11px;font-weight:700;padding:1px 6px;border-radius:6px;background:#8a1c1c;color:#fff;vertical-align:middle}

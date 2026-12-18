@@ -171,6 +171,7 @@ export function finishDraft(state) {
   suggestSeats(state, club)
   snapshot(state)
   state.sponsor = pickSponsorGoal(state, rnd(state))
+  state.derby = pickDerby(state, rnd(state))
   state.draftPool = state.draftPool.filter(id => !club.roster.includes(id) && id !== club.cox)
   state.market = state.draftPool.slice()
   refreshMarket(state)
@@ -294,6 +295,7 @@ export function applyResults(state, race) {
     if (pIdx < 3) p.stats.podiums++
   }
   raceHonours(state, order, pIdx)
+  derbyResult(state, order, pIdx)
   // neighbours in the boat gel a little more with every race together
   state.gel = state.gel || {}
   const seats = state.player.seats
@@ -466,6 +468,7 @@ export function newSeason(state) {
   universityClass(state, r)
   snapshot(state)
   state.sponsor = pickSponsorGoal(state, r)
+  state.derby = pickDerby(state, r)
   state.awards = null
   state.log.unshift(`Season ${state.season} begins.`)
 }
@@ -633,6 +636,7 @@ export const HONOURS = {
   photo: { name: 'Photo finish', desc: 'Win a regatta by less than half a second.' },
   comeback: { name: 'From the back', desc: 'Win a regatta after being last at 500 m.' },
   wire: { name: 'Wire to wire', desc: 'Lead at every mark and win.' },
+  derby: { name: 'Pride of the river', desc: 'Beat your derby rival in every race of a season.' },
   fast: { name: 'Under 5:45', desc: 'Row 2,000 m in under 5 minutes 45 seconds.' },
   hattrick: { name: 'Hat-trick', desc: 'Win three regattas in one season.' },
   champs: { name: 'League champions', desc: 'Win the league.' },
@@ -668,4 +672,26 @@ function seasonHonours(state) {
   if (titles >= 1 && state.history[state.history.length - 1].place === 1 && state.difficulty === 'hard') award(state, 'hard')
   state.sponsorsMet = (state.sponsorsMet || 0) + (state.sponsor && state.sponsor.met ? 1 : 0)
   if (state.sponsorsMet >= 3) award(state, 'sponsor')
+}
+
+// ---- The derby: one rival each season that the whole club wants to beat ----
+export function pickDerby(state, r) {
+  const avoid = state.sponsor && state.sponsor.club
+  const options = state.clubs.filter(c => c.short !== avoid && c.short !== (state.derby && state.derby.club))
+  const c = pick(r, options.length ? options : state.clubs)
+  return { club: c.short, name: c.name, won: 0, lost: 0 }
+}
+function derbyResult(state, order, pIdx) {
+  const d = state.derby
+  state.lastDerby = null
+  if (!d) return
+  const theirs = order.findIndex(b => b.boat.short === d.club)
+  if (theirs < 0) return
+  const won = pIdx < theirs
+  if (won) d.won++; else d.lost++
+  state.lastDerby = { won, name: d.name }
+  // the derby result lifts or dents the whole squad's mood
+  for (const id of state.player.roster) { const p = P(state, id); p.morale = clamp(p.morale + (won ? 4 : -3), 0, 100) }
+  state.log.unshift(won ? `Derby win over ${d.name}. The boathouse is buzzing.` : `Lost the derby to ${d.name}. Quiet bus home.`)
+  if (state.week + 1 >= state.regattas.length && d.lost === 0 && d.won >= state.regattas.length) award(state, 'derby')
 }

@@ -27,6 +27,7 @@ function readSave(text) {
       for (const c of s.clubs) if (!c.style) c.style = (CLUBS.find(x => x.short === c.short) || {}).style
       // saves from before sponsor goals existed
       if (!s.sponsor && s.phase === 'week') s.sponsor = L.pickSponsorGoal(s, Math.random)
+      if (!s.derby && s.phase === 'week') s.derby = L.pickDerby(s, Math.random)
       return s
     }
   }
@@ -200,6 +201,7 @@ function boatScreen() {
     <div>
       <div class="panel"><h2>${esc(reg.name)}</h2>
         <div class="tiny muted">Race ${S.week + 1} of ${S.regattas.length} · ${prestigeText(reg.prestige)}${reg.name === 'League Championship' ? ' · double points' : ''}${L.isHead(reg) ? ' · head race' : ''}</div>
+        ${S.derby ? `<p class="tiny derby">Derby rival this season: <b>${esc(S.derby.name)}</b>. Beat them and the whole squad's mood lifts; lose and it dips.${S.derby.won + S.derby.lost ? ` So far: won ${S.derby.won}, lost ${S.derby.lost}.` : ''}</p>` : ''}
         ${L.isHead(reg) ? '<p class="tiny">Head race: crews set off one at a time, 10 seconds apart, and race the clock. The quickest-looking crews start first.</p>' : ''}
         <div class="forecast"><span class="pill">Forecast: ${CONDITIONS.wind[reg.cond.wind]}</span><span class="pill">${CONDITIONS.water[reg.cond.water]}</span></div>
         <p class="tiny muted">Forecasts are usually right. The wind can change on race day.</p>
@@ -266,7 +268,7 @@ function marketScreen() {
 function leagueScreen() {
   const t = L.table(S)
   return `<div class="grid2"><div class="panel"><h2>Standings</h2>
-    <table class="list"><tr><th>#</th><th>Club</th><th>Points</th></tr>${t.map((r, i) => `<tr class="${r.isPlayer ? 'me' : ''}"><td>${i + 1}</td><td><span class="dot" style="background:${r.color}"></span>${r.isPlayer ? esc(r.name) : `<a href="#" data-a="scout" data-short="${r.short}">${esc(r.name)}</a>${styleName(r.short)}`}</td><td>${r.pts}</td></tr>`).join('')}</table>
+    <table class="list"><tr><th>#</th><th>Club</th><th>Points</th></tr>${t.map((r, i) => `<tr class="${r.isPlayer ? 'me' : ''}"><td>${i + 1}</td><td><span class="dot" style="background:${r.color}"></span>${r.isPlayer ? esc(r.name) : `<a href="#" data-a="scout" data-short="${r.short}">${esc(r.name)}</a>${S.derby && S.derby.club === r.short ? ' <span class="badge">Derby</span>' : ''}${styleName(r.short)}`}</td><td>${r.pts}</td></tr>`).join('')}</table>
     <p class="tiny muted">Tap a rival to scout their crew. Points per race: ${L.POINTS.join(', ')}. The Championship counts double.</p></div>
     <div class="panel"><h2>Season ${S.season}</h2>
     <div class="scroll"><table class="list"><tr><th>Regatta</th><th>Conditions</th><th>Winner</th><th>You</th></tr>
@@ -323,6 +325,7 @@ function helpScreen() {
   <p><b>Speed</b> comes from power for the boat's weight, technique, the stroke's rhythm, and how well the crew matches (similar technique and weight make a better "set"). Neighbours who race side by side again and again also gel a little (from 3 races together), so a settled lineup pays off. Mood and freshness scale everyone's power. Racing a rower whose freshness is below 40 can injure them: an injured rower rows at 85% and only heals while resting on the bench.</p>
   <p><b>Friendly races</b>: on the League tab, copy your crew code and send it to a friend, or paste theirs to race your eight against theirs. Friendlies don't count and don't tire anyone.</p>
   <p><b>Boathouse upgrades</b>: every regatta pays prize money into club funds. On the Squad tab you can spend it on a faster boat, a gym for better training, or a physio who prevents and heals injuries.</p>
+  <p><b>Derby</b>: each season one rival club is your derby rival. Finishing ahead of them lifts the whole squad's mood, and finishing behind them dents it.</p>
   <p><b>Sponsor</b>: each season your sponsor sets one goal, shown on the Boat screen. Meet it and your salary cap grows next season; miss it and it shrinks a little.</p>
   <p><b>The bench</b>: rowers left out of the boat lose a little mood each race (a Prima Donna a lot, a Rookie hardly at all). One left out for a while with low mood asks for a seat, and leaves for the market if you keep them on the bench.</p>
   <p><b>Chemistry.</b> Neighbours affect each other. A Joker gets on with anyone, a Veteran calms a Rookie, two Hotheads argue, and very different weights or styles side by side cost speed. The crew report shows every effect live as you shuffle seats.</p>
@@ -345,6 +348,7 @@ function resultsScreen() {
   return `<div class="panel" style="max-width:760px;margin:0 auto"><h2>${esc(r.name)} result</h2>
     <div class="result-place ${me < 3 ? 'good' : me > 4 ? 'bad' : ''}">${L.ordinal(me + 1)} place · +${r.results[me].points} pts</div>
     <p class="muted">${condText(r.cond)}${r.changed ? ' (the wind changed on race day)' : ''}${S.lastPrize ? ` · ${money(S.lastPrize)} prize money (club funds now ${money(S.funds)})` : ''}</p>
+    ${S.lastDerby ? `<div class="record ${S.lastDerby.won ? '' : 'miss'}">${S.lastDerby.won ? 'Derby won: you beat ' : 'Derby lost to '}${esc(S.lastDerby.name)}</div>` : ''}
     ${S.records && S.records.best && r.record ? `<div class="record">New club record: ${fmtTime(S.records.best.time)}</div>` : ''}
     ${newHonours()}
     <div class="scroll"><table class="list"><tr><th>#</th><th>Crew</th><th>500</th><th>1000</th><th>1500</th><th>Finish</th><th>Gap</th><th>Pts</th></tr>
@@ -412,6 +416,7 @@ function seasonEnd() {
     <div class="result-place ${me === 0 ? 'good' : ''}">${me === 0 ? 'League champions!' : 'You finished ' + L.ordinal(me + 1)}</div>
     <table class="list">${t.map((r, i) => `<tr class="${r.isPlayer ? 'me' : ''}"><td>${i + 1}</td><td>${esc(r.name)}</td><td>${r.pts}</td></tr>`).join('')}</table>
     ${newHonours()}
+    ${S.derby && S.derby.won + S.derby.lost ? `<p>Derby against ${esc(S.derby.name)}: won ${S.derby.won}, lost ${S.derby.lost}.</p>` : ''}
     ${S.awards && S.awards.length ? `<h3>Season awards</h3><div class="awards">${S.awards.map(a => `<div class="award${a.mine ? ' mine' : ''}"><div class="tiny muted">${esc(a.title)}</div><b>${esc(a.who)}</b><div class="tiny">${esc(a.why)}</div></div>`).join('')}</div>` : ''}
     ${S.sponsor && S.sponsor.met !== undefined ? `<div class="record ${S.sponsor.met ? '' : 'miss'}">${S.sponsor.met ? 'Sponsor goal met' : 'Sponsor goal missed'}: ${esc(S.sponsor.text)} Your cap next season is ${money(L.capOf(S, S.player))}.</div>` : ''}
     <p>Next season everyone is a year older, Rookies grow up, older rowers may retire, new graduates arrive, and your rivals get stronger and buy better boats.</p>

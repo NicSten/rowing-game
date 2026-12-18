@@ -297,3 +297,18 @@ test('a settled lineup gels: neighbours who race together gain a little chemistr
   assert.ok(chem3 - chem0 <= 0.7 + 1e-9)
   assert.ok(analyze(L.boatOf(s, s.player), c).pairs.some(p => p.why.some(w => /side by side/.test(w))) || lone > 0)
 })
+
+test('a derby rival is set each season and its result moves the squad mood', () => {
+  const s = L.newGame(15)
+  const pool = s.draftPool.map(id => s.people[id])
+  L.toggleDraft(s, pool.find(p => p.kind === 'cox').id)
+  for (const p of pool.filter(p => p.kind === 'rower').sort((a, b) => a.salary - b.salary).slice(0, 9)) L.toggleDraft(s, p.id)
+  assert.ok(L.finishDraft(s))
+  assert.ok(s.derby && s.clubs.some(c => c.short === s.derby.club))
+  for (let w = 0; w < 6; w++) { const { cond, seed, boats } = L.prepareRace(s); L.applyResults(s, runRace(boats, cond, seed)) }
+  assert.equal(s.derby.won + s.derby.lost, 6)
+  const first = s.derby.club
+  L.newSeason(s)
+  assert.notEqual(s.derby.club, first)
+  assert.equal(s.derby.won + s.derby.lost, 0)
+})
