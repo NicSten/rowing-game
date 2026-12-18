@@ -96,3 +96,14 @@ test('AI clubs stay under the cap and a full season plays out', () => {
   assert.equal(s.season, 2)
   assert.equal(s.awards, null)
 })
+
+test('every difficulty keeps rival crews under the cap', () => {
+  for (const d of Object.keys(L.DIFFICULTY)) for (let seed = 1; seed < 25; seed++) {
+    const s = L.newGame(seed, 'x', d)
+    assert.equal(s.difficulty, d)
+    for (const c of s.clubs) {
+      assert.ok(L.payroll(s, c) <= L.CAP, `${d} ${seed} ${c.name}`)
+      assert.ok(c.roster.length >= 8)
+    }
+  }
+})

@@ -1,6 +1,7 @@
 import { TRAITS, COX_TRAITS, SEAT_NAMES, overall } from './data.mjs'
 import { analyze, predict, PLANS, CONDITIONS, createRace, fmtTime } from './sim.mjs'
 import * as L from './league.mjs'
+import { Commentator } from './commentary.mjs'
 import { RaceView } from './race-view.mjs'
 
 const KEY = 'swing-league-save-v1'
@@ -57,7 +58,7 @@ function header() {
   const reg = S.regattas[S.week]
   const tabs = S.phase === 'draft' ? [] : [['boat', 'Boat'], ['squad', 'Squad & training'], ['market', 'Market'], ['league', 'League'], ['help', 'How to play']]
   $('#top').innerHTML = `<div class="row"><div class="brand">SWING <span>LEAGUE</span></div>
-    <div class="meta">${esc(S.player.name)} · Season ${S.season}${reg && S.phase !== 'draft' ? ' · Next: ' + esc(reg.name) : ''}</div>
+    <div class="meta">${esc(S.player.name)} · Season ${S.season}${S.difficulty && S.difficulty !== "normal" ? " · " + L.DIFFICULTY[S.difficulty].name : ""}${reg && S.phase !== 'draft' ? ' · Next: ' + esc(reg.name) : ''}</div>
     <div class="spacer"></div><button class="ghost small" data-a="newgame">New game</button></div>
     <nav>${tabs.map(([k, n]) => `<button class="${ui.tab === k && !ui.race ? 'on' : ''}" data-a="tab" data-tab="${k}">${n}</button>`).join('')}</nav>`
 }
@@ -80,6 +81,7 @@ function startScreen() {
     <p>Sign 8 rowers and a cox under the salary cap. Every rower has a personality with a perk and a quirk, so who sits next to whom matters.
     Then race six regattas against seven rival clubs, training and trading between races.</p>
     <p><label>Club name <input id="clubname" maxlength="24" value="Riverbend RC"></label></p>
+    <p class="diff">${Object.entries(L.DIFFICULTY).map(([k, d]) => `<label><input type="radio" name="diff" value="${k}"${k === 'normal' ? ' checked' : ''}> <b>${d.name}</b> <span class="tiny muted">${d.desc}</span></label>`).join('')}</p>
     <button class="primary" data-a="start">Start the draft</button></div>`
 }
 
@@ -252,6 +254,7 @@ function resultsScreen() {
     ${S.records && S.records.best && r.record ? `<div class="record">New club record: ${fmtTime(S.records.best.time)}</div>` : ''}
     <table class="list"><tr><th>#</th><th>Crew</th><th>500</th><th>1000</th><th>1500</th><th>Finish</th><th>Gap</th><th>Pts</th></tr>
     ${r.results.map((x, i) => `<tr class="${x.short === 'YOU' ? 'me' : ''}"><td>${i + 1}</td><td>${esc(x.name)}</td><td>${fmtTime(x.splits[500])}</td><td>${fmtTime(x.splits[1000])}</td><td>${fmtTime(x.splits[1500])}</td><td><b>${fmtTime(x.time)}</b></td><td>${i ? '+' + (x.time - win).toFixed(1) : ''}</td><td>${x.points}</td></tr>`).join('')}</table>
+    ${r.story && r.story.length ? `<details><summary>How the race went</summary><ul class="notes tiny">${r.story.map(l => `<li class="${l.kind}">${esc(l.text)}</li>`).join('')}</ul></details>` : ''}
     ${S.events && S.events.length && S.phase !== 'done' ? `<h3>In the boathouse</h3><ul class="notes tiny">${S.events.map(e => `<li class="${e.good ? 'good' : 'bad'}">${esc(e.text)}</li>`).join('')}</ul>` : ''}
     ${S.lastWeek && S.lastWeek.length && S.phase !== 'done' ? `<h3>Training this week</h3><ul class="notes tiny">${S.lastWeek.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
     <p><button class="primary" data-a="continue">${S.phase === 'done' ? 'See the final table' : 'Back to the boathouse'}</button></p></div>`
@@ -281,11 +284,20 @@ function startRace() {
     <div class="race-wrap"><canvas id="race"></canvas>
     <div class="race-ctl"><button class="p10" id="p10">Power 10</button><span id="p10n"></span>
     <span class="tiny">Pace</span>${[['Ease', 0.96], ['Steady', 1], ['Push', 1.04]].map(([n, v]) => `<button class="small" data-pace="${v}">${n}</button>`).join('')}<div class="spacer"></div>
-    <span class="tiny">Speed</span>${[2, 6, 15, 40].map(x => `<button class="small" data-spd="${x}">${x}×</button>`).join('')}<button class="small" id="skip">Skip to finish</button></div></div>`
+    <span class="tiny">Speed</span>${[2, 6, 15, 40].map(x => `<button class="small" data-spd="${x}">${x}×</button>`).join('')}<button class="small" id="skip">Skip to finish</button></div>
+    <ul class="ticker" id="ticker"></ul></div>`
+  const com = new Commentator(race, playerIdx, reg.name)
+  let shown = -1
+  const showTicker = () => {
+    if (com.n === shown) return
+    shown = com.n
+    $('#ticker').innerHTML = com.lines.slice(-4).reverse().map((l, i) => `<li class="${l.kind}${i ? ' old' : ''}">${esc(l.text)}</li>`).join('')
+  }
   const view = new RaceView($('#race'), race, playerIdx, {
+    onTick: stepped => { if (stepped) com.tick(); else showTicker() },
     onEnd: () => {
       L.applyResults(S, race)
-      ui.results = { ...S.regattas[S.week - 1], cond, changed: reg.changed }
+      ui.results = { ...S.regattas[S.week - 1], cond, changed: reg.changed, story: com.lines.map(l => ({ text: l.text, kind: l.kind })) }
       ui.race = false
       save(); render(); try { window.scrollTo(0, 0) } catch { }
     },
@@ -309,7 +321,7 @@ document.addEventListener('click', e => {
   if (!el) return
   const a = el.dataset.a, id = +el.dataset.id
   switch (a) {
-    case 'start': S = L.newGame(Date.now() % 1e9, ($('#clubname').value || 'Your Club').trim()); ui.tab = 'boat'; break
+    case 'start': S = L.newGame(Date.now() % 1e9, ($('#clubname').value || 'Your Club').trim(), (document.querySelector('[name=diff]:checked') || {}).value || 'normal'); ui.tab = 'boat'; break
     case 'newgame':
       if (S && !confirm('Start a new game? Your current season will be lost.')) return
       S = null; ui.results = null; ui.race = false; localStorage.removeItem(KEY); break

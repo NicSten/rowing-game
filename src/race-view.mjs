@@ -4,9 +4,9 @@ import { stepRace, callPower10, COURSE, fmtTime } from './sim.mjs'
 const HULL = 17.5 // metres
 
 export class RaceView {
-  constructor(canvas, race, playerIdx, { onEnd }) {
+  constructor(canvas, race, playerIdx, { onEnd, onTick }) {
     this.c = canvas; this.ctx = canvas.getContext('2d'); this.race = race; this.pi = playerIdx
-    this.onEnd = onEnd; this.speed = 6; this.acc = 0; this.ended = false; this.doneAt = null
+    this.onEnd = onEnd; this.onTick = onTick; this.speed = 6; this.acc = 0; this.ended = false; this.doneAt = null
     this.resize = this.resize.bind(this); this.frame = this.frame.bind(this)
     window.addEventListener('resize', this.resize)
     this.resize()
@@ -24,7 +24,7 @@ export class RaceView {
   power10() { return callPower10(this.race, this.pi) }
   start() { this.last = performance.now(); requestAnimationFrame(this.frame) }
   skip() {
-    while (!this.race.done && this.race.t < 900) stepRace(this.race)
+    while (!this.race.done && this.race.t < 900) { stepRace(this.race); if (this.onTick) this.onTick(true) }
     this.finish()
   }
   finish() {
@@ -40,7 +40,8 @@ export class RaceView {
     const me = this.race.boats[this.pi]
     const spd = me.finish ? Math.max(this.speed, 15) : this.speed
     this.acc += dt * spd
-    while (this.acc >= 0.25 && !this.race.done) { stepRace(this.race); this.acc -= 0.25 }
+    while (this.acc >= 0.25 && !this.race.done) { stepRace(this.race); this.acc -= 0.25; if (this.onTick) this.onTick(true) }
+    if (this.onTick) this.onTick(false)
     this.draw()
     if (this.race.done) { this.doneAt ??= now; if (now - this.doneAt > 900) return this.finish() }
     requestAnimationFrame(this.frame)

@@ -1,0 +1,60 @@
+// Race commentary: watches the race state and produces short lines as it unfolds.
+import { COURSE, fmtTime } from './sim.mjs'
+
+const say = (r, lines) => lines[Math.floor(r * lines.length) % lines.length]
+
+export class Commentator {
+  constructor(race, playerIdx, regattaName) {
+    this.race = race; this.pi = playerIdx; this.name = regattaName
+    this.lines = []; this.marks = new Set(); this.leader = null; this.seen = race.boats.map(() => 0)
+    this.finished = new Set(); this.lowEnergy = false; this.n = 0
+    this.add(`And they're away at the ${regattaName}!`)
+  }
+  add(text, kind = '') { this.lines.push({ text, kind, t: this.race.t }); this.n++ }
+  nm(i) { return i === this.pi ? this.race.boats[i].boat.name : this.race.boats[i].boat.name }
+  order() { return this.race.boats.map((s, i) => i).sort((a, b) => (this.race.boats[a].finish ?? 1e9) - (this.race.boats[b].finish ?? 1e9) || this.race.boats[b].dist - this.race.boats[a].dist) }
+  tick() {
+    const race = this.race, B = race.boats, o = this.order(), lead = o[0], me = B[this.pi]
+    const myPlace = o.indexOf(this.pi) + 1
+    const x = (race.t * 7.3) % 1
+    // events from the sim (steering errors, rallies, Power 10s)
+    B.forEach((s, i) => {
+      for (; this.seen[i] < s.events.length; this.seen[i]++) {
+        const e = s.events[this.seen[i]]
+        const pl = o.indexOf(i) + 1
+        if (i !== this.pi && e.t > 0 && pl !== 1 && Math.abs(pl - myPlace) > 1) continue // only the leader and your neighbours
+        if (e.t === 0) { if (i === this.pi) this.add(e.text.startsWith('Feeling') ? 'Your crew look sharp on the start line.' : 'Your crew look a bit flat this morning.', i === this.pi && e.text.startsWith('Feeling') ? 'good' : 'bad'); continue }
+        if (e.text === 'Steered off line') this.add(i === this.pi ? 'Your cox has drifted off line. That costs a few metres.' : `${this.nm(i)} wander off their line.`, i === this.pi ? 'bad' : '')
+        else if (e.text === 'Power 10!') this.add(i === this.pi ? 'Power 10 from your cox. The boat lifts!' : `${this.nm(i)} go for a Power 10${Math.abs(pl - myPlace) === 1 ? ' right beside you' : ''}.`, i === this.pi ? 'good' : '')
+        else if (e.text.startsWith('Captain')) this.add(i === this.pi ? 'Your captain rallies the crew at halfway.' : `${this.nm(i)}'s captain is roaring at them.`, i === this.pi ? 'good' : '')
+      }
+    })
+    if (race.t > 4 && this.leader === null) { this.leader = lead; this.add(say(x, [`${this.nm(lead)} have the quickest start.`, `${this.nm(lead)} jump out to an early lead.`])) }
+    // distance marks
+    for (const m of [500, 1000, 1500]) {
+      if (this.marks.has(m) || B[lead].dist < m) continue
+      this.marks.add(m)
+      const gap = B[lead].dist - (B[o[1]].dist)
+      const mine = myPlace === 1 ? `You lead by ${gap.toFixed(1)} m.` : `You're ${ord(myPlace)}, ${(B[lead].dist - me.dist).toFixed(1)} m down.`
+      this.add(`${m} m: ${this.nm(lead)} lead${m === 1000 ? ' at halfway' : ''}. ${mine}`, myPlace <= 3 ? 'good' : myPlace >= 6 ? 'bad' : '')
+    }
+    if (!this.marks.has(1750) && B[lead].dist >= 1750) { this.marks.add(1750); this.add(say(x, ['Into the last 250 and the rate is coming up!', 'Here comes the sprint!'])) }
+    // lead changes (not too chatty)
+    if (this.leader !== null && lead !== this.leader && !B[lead].finish && race.t - (this.lastLead || 0) > 8) {
+      this.lastLead = race.t
+      this.add(lead === this.pi ? 'You take the lead!' : this.leader === this.pi ? `${this.nm(lead)} go past you into the lead.` : `${this.nm(lead)} move into the lead.`, lead === this.pi ? 'good' : this.leader === this.pi ? 'bad' : '')
+      this.leader = lead
+    }
+    // energy
+    const en = me.energy.reduce((a, b) => a + b, 0) / 8
+    if (!this.lowEnergy && !me.finish && en < 28 && me.dist < COURSE - 150) { this.lowEnergy = true; this.add('Your crew are running out of energy. Ease off or they will fade.', 'bad') }
+    // finishes
+    o.forEach((i, k) => {
+      if (!B[i].finish || this.finished.has(i)) return
+      this.finished.add(i)
+      if (this.finished.size === 1) this.add(i === this.pi ? `You win the ${this.name} in ${fmtTime(B[i].finish)}!` : `${this.nm(i)} win in ${fmtTime(B[i].finish)}.`, i === this.pi ? 'good' : '')
+      else if (i === this.pi) this.add(`You cross the line ${ord(this.finished.size)} in ${fmtTime(B[i].finish)}.`, this.finished.size <= 3 ? 'good' : '')
+    })
+  }
+}
+const ord = n => n + (['th', 'st', 'nd', 'rd'][(n % 100 - 20) % 10] || ['th', 'st', 'nd', 'rd'][n % 100] || 'th')
