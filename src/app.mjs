@@ -330,13 +330,14 @@ function helpScreen() {
   <p><b>New contracts</b>: at the start of each season every salary is reset to the rower's market rate. Rowers in a good mood (70 or more) sign on for 10% less, and unhappy ones (under 35) ask for 12% more, so keeping the squad happy saves cap money.</p>
   <p><b>The bench</b>: rowers left out of the boat lose a little mood each race (a Prima Donna a lot, a Rookie hardly at all). One left out for a while with low mood asks for a seat, and leaves for the market if you keep them on the bench.</p>
   <p><b>Chemistry.</b> Neighbours affect each other. A Joker gets on with anyone, a Veteran calms a Rookie, two Hotheads argue, and very different weights or styles side by side cost speed. The crew report shows every effect live as you shuffle seats.</p>
-  <p><b>Race day.</b> Pick a race plan. During the race you can call up to two <b>Power 10s</b> for a short surge, and set the pace: <b>Ease</b> saves energy, <b>Push</b> goes faster but burns it. Every crew burns energy, and an empty crew fades badly at the end. Watch the energy bar.</p>
+  <p><b>Race day.</b> Pick a race plan. During the race you can call up to two <b>Power 10s</b> for a short surge, and set the pace: <b>Ease</b> saves energy, <b>Push</b> goes faster but burns it. Every crew burns energy, and an empty crew fades badly at the end. Watch the energy bar. On a keyboard, Space calls a Power 10 and 1, 2 and 3 set the pace.</p>
   <p><b>Head races.</b> The Spring Head is a time trial: crews set off 10 seconds apart and race the clock. Once you're under way, rival boats are drawn where they'd be on the clock beside you.</p>
   <p><b>Friends and rivals.</b> Some rowers know each other. Old friends side by side row better together; bitter rivals next to each other cost speed. It's shown on their cards.</p>
   <p><b>Between races.</b> Set training, rest tired rowers, and use the market. Prima Donnas sulk if they're not at stroke. Wind and water change who's good on the day.</p>
   <h3>Personalities</h3><div class="traitgrid">${Object.values(TRAITS).map(t => `<div><div class="trait"><b style="background:${t.color}">${t.tag}</b>${t.name}</div><div class="pk p">+ ${t.perk}</div><div class="pk q">− ${t.quirk}</div></div>`).join('')}</div>
   <h3>Coxes</h3><div class="traitgrid">${Object.values(COX_TRAITS).map(t => `<div><div class="trait"><b style="background:#0e2a47">${t.tag}</b>${t.name}</div><div class="pk p">+ ${t.perk}</div><div class="pk q">− ${t.quirk}</div></div>`).join('')}</div></div>
   <div class="panel"><h2>Your save</h2>
+  <p><label class="tiny">Club name <input id="rename" maxlength="30" value="${esc(S.player.name)}"></label> <button class="small" data-a="rename">Rename</button></p>
   <p class="tiny muted">The game saves in this browser by itself. Download a backup to keep it safe or to carry your club to another device, then load it there.</p>
   <p><button class="small" data-a="backup">Download backup</button>
   <label class="small filebtn">Load a backup<input type="file" class="loadsave vh" accept=".json,application/json"></label></p></div>`
@@ -439,7 +440,7 @@ function startRace(friendly) {
     <div class="race-wrap"><canvas id="race"></canvas>
     <div class="race-ctl"><button class="p10" id="p10">Power 10</button><span id="p10n"></span>
     <span class="tiny">Pace</span>${[['Ease', 0.96], ['Steady', 1], ['Push', 1.04]].map(([n, v]) => `<button class="small" data-pace="${v}">${n}</button>`).join('')}<div class="spacer"></div>
-    <span class="tiny">Speed</span>${[2, 6, 15, 40].map(x => `<button class="small" data-spd="${x}">${x}×</button>`).join('')}<button class="small" id="skip">Skip to finish</button><button class="small" id="snd" aria-pressed="${sound.on}">${sound.on ? 'Sound on' : 'Sound off'}</button></div>
+    <span class="tiny">Speed</span>${[2, 6, 15, 40].map(x => `<button class="small" data-spd="${x}">${x}×</button>`).join('')}<button class="small" id="skip">Skip to finish</button><button class="small" id="snd" aria-pressed="${sound.on}">${sound.on ? 'Sound on' : 'Sound off'}</button><span class="tiny muted keys">Keys: Space for Power 10, 1 2 3 for pace</span></div>
     <ul class="ticker" id="ticker"></ul></div>`
   const com = new Commentator(race, playerIdx, reg.name)
   let shown = -1
@@ -461,6 +462,7 @@ function startRace(friendly) {
       if (me.finish && !finished) { finished = true; sound.finish(race.boats.every(b => b === me || !b.finish || b.finish >= me.finish)) }
     },
     onEnd: () => {
+      raceKeys = null
       if (friendly) {
         const me = race.boats[playerIdx], them = race.boats[1 - playerIdx]
         ui.friendly = { won: me.finish < them.finish, gap: Math.abs(me.finish - them.finish), mine: me.finish, theirs: them.finish, name: them.boat.name, cond }
@@ -484,9 +486,19 @@ function startRace(friendly) {
   document.querySelectorAll('[data-pace]').forEach(b => b.onclick = () => pace(+b.dataset.pace))
   pace(1)
   spd(6)
+  raceKeys = { p10: () => $('#p10').click(), pace: k => pace([0.96, 1, 1.04][k]), skip: () => view.skip() }
   view.start()
   sound.horn()
 }
+
+// Keyboard shortcuts during a race: Space or P for a Power 10, 1 2 3 for ease, steady, push.
+let raceKeys = null
+document.addEventListener('keydown', e => {
+  if (!raceKeys || !ui.race || e.ctrlKey || e.metaKey || e.altKey || (e.target.closest && e.target.closest('input,textarea,select'))) return
+  const k = e.key.toLowerCase()
+  if (k === ' ' || k === 'p') { e.preventDefault(); raceKeys.p10() }
+  else if (k === '1' || k === '2' || k === '3') raceKeys.pace(+k - 1)
+})
 
 function newGame() { S = null; ui.results = null; ui.race = false; try { localStorage.removeItem(KEY) } catch { } }
 
@@ -497,6 +509,7 @@ document.addEventListener('click', e => {
   const a = el.dataset.a, id = +el.dataset.id
   switch (a) {
     case 'start': S = L.newGame(Date.now() % 1e9, ($('#clubname').value || 'Your Club').trim(), (document.querySelector('[name=diff]:checked') || {}).value || 'normal'); ui.tab = 'boat'; break
+    case 'rename': { const n = ($('#rename').value || '').trim().slice(0, 30); if (!n) return toast('Give the club a name first.'); S.player.name = n; toast(`You're now ${n}.`); break }
     case 'newgame':
       if (S) return ask('Start a new game? Your current season will be lost.', 'Start over', newGame)
       newGame(); break
