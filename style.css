@@ -136,3 +136,8 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 @media (prefers-reduced-motion: reduce) { #toast { transition: none } }
 .record.miss{background:#e6e6e6;color:#555}
 .code{width:100%;font:12px ui-monospace,Menlo,monospace;word-break:break-all;box-sizing:border-box;padding:6px;border-radius:6px;border:1px solid #c9d3dc;margin:4px 0;resize:vertical}
+.gapchart{width:100%;height:auto;display:block;margin:4px 0 10px;font-size:11px}
+.gapchart text{fill:#5b6770}
+.gapchart text.me{fill:#1a2a36;font-weight:700}
+.gapchart .gl{stroke:#e3e8ec;stroke-width:1}
+.gapchart g:hover polyline:first-of-type{stroke-width:3.5}

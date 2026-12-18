@@ -13,6 +13,7 @@ A rowing management game. Draft an eight (8 rowers and a cox) under a salary cap
 - **Between races:** per-rower training (power, technique, endurance, rest), mood, freshness, and a weekly transfer market that the rival clubs shop in too. Rowers left on the bench get restless and may ask to leave. Racing exhausted rowers can injure them; injured rowers row at 85% and heal only on the bench.
 - **Head race:** the Spring Head is a time trial. Crews start 10 seconds apart and race the clock, and rivals are drawn on the clock beside you.
 - **Rival clubs:** each has a style (Technicians, Engine room, Sprinters and so on) that shapes who they sign and how they race. Scout them from the standings.
+- **Race chart:** every result shows how far each crew was behind the leader at each 500 m mark.
 - **Commentary and sound:** a live commentary ticker, a start horn, stroke splashes and Power 10 calls (with a mute button).
 - **Season:** points 10-8-6-5-4-3-2-1, the Championship counts double. Season awards, club records and career stats for every rower. Then a new season: everyone ages, Rookies grow up, older rowers retire, new graduates arrive and rivals get stronger.
 - **Sponsor goals:** each season brings one goal (top 3, a regatta win, beat a named rival and so on). Meeting it raises your cap for next season.

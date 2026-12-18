@@ -312,10 +312,45 @@ function resultsScreen() {
     ${S.records && S.records.best && r.record ? `<div class="record">New club record: ${fmtTime(S.records.best.time)}</div>` : ''}
     <div class="scroll"><table class="list"><tr><th>#</th><th>Crew</th><th>500</th><th>1000</th><th>1500</th><th>Finish</th><th>Gap</th><th>Pts</th></tr>
     ${r.results.map((x, i) => `<tr class="${x.short === 'YOU' ? 'me' : ''}"><td>${i + 1}</td><td>${esc(x.name)}</td><td>${fmtTime(x.splits[500])}</td><td>${fmtTime(x.splits[1000])}</td><td>${fmtTime(x.splits[1500])}</td><td><b>${fmtTime(x.time)}</b></td><td>${i ? '+' + (x.time - win).toFixed(1) : ''}</td><td>${x.points}</td></tr>`).join('')}</table></div>
+    ${gapChart(r.results)}
     ${r.story && r.story.length ? `<details><summary>How the race went</summary><ul class="notes tiny">${r.story.map(l => `<li class="${l.kind}">${esc(l.text)}</li>`).join('')}</ul></details>` : ''}
     ${S.events && S.events.length && S.phase !== 'done' ? `<h3>In the boathouse</h3><ul class="notes tiny">${S.events.map(e => `<li class="${e.good ? 'good' : 'bad'}">${esc(e.text)}</li>`).join('')}</ul>` : ''}
     ${S.lastWeek && S.lastWeek.length && S.phase !== 'done' ? `<h3>Training this week</h3><ul class="notes tiny">${S.lastWeek.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
     <p><button class="primary" data-a="continue">${S.phase === 'done' ? 'See the final table' : 'Back to the boathouse'}</button></p></div>`
+}
+
+// Seconds behind the fastest crew at each 500 m mark. Your crew is drawn in your
+// colour, the rest in grey, each named at the finish end.
+function gapChart(results) {
+  const marks = [0, 500, 1000, 1500, 2000]
+  const rows = results.map(x => ({ x, t: [0, x.splits[500], x.splits[1000], x.splits[1500], x.time] }))
+  if (rows.some(r => r.t.some(v => v == null))) return ''
+  const best = marks.map((_, i) => Math.min(...rows.map(r => r.t[i])))
+  rows.forEach(r => r.g = r.t.map((v, i) => v - best[i]))
+  const max = Math.max(2, Math.ceil(Math.max(...rows.map(r => Math.max(...r.g)))))
+  const W = 620, H = 250, L0 = 44, R0 = 92, T0 = 14, B0 = 30
+  const X = i => L0 + i * (W - L0 - R0) / 4, Y = g => T0 + g / max * (H - T0 - B0)
+  const step = max > 12 ? 5 : max > 5 ? 2 : 1
+  let grid = ''
+  for (let g = 0; g <= max; g += step) grid += `<line x1="${L0}" x2="${W - R0}" y1="${Y(g)}" y2="${Y(g)}" class="gl"/><text x="${L0 - 6}" y="${Y(g) + 4}" text-anchor="end">${g ? '+' + g + ' s' : 'lead'}</text>`
+  marks.forEach((m, i) => grid += `<text x="${X(i)}" y="${H - 10}" text-anchor="middle">${m ? m + ' m' : 'start'}</text>`)
+  const color = short => (L.allClubs(S).find(c => c.short === short) || {}).color || '#888'
+  const mine = rows.find(r => r.x.short === 'YOU')
+  const order = rows.filter(r => r !== mine).concat(mine ? [mine] : [])
+  const lines = order.map(r => {
+    const me = r === mine, c = me ? color('YOU') : 'var(--chart-muted, #9aa5ae)'
+    const pts = r.g.map((g, i) => `${X(i)},${Y(g)}`).join(' ')
+    const tip = `${r.x.name}: ` + r.g.slice(1).map((g, i) => `${marks[i + 1]} m ${g < 0.05 ? 'leading' : '+' + g.toFixed(1) + ' s'}`).join(', ')
+    return `<g class="${me ? 'mine' : ''}"><title>${esc(tip)}</title><polyline points="${pts}" fill="none" stroke="${c}" stroke-width="${me ? 3 : 2}" stroke-linejoin="round" stroke-linecap="round"/>
+      ${r.g.map((g, i) => `<circle cx="${X(i)}" cy="${Y(g)}" r="${me ? 4.5 : 3}" fill="${c}"/>`).join('')}
+      <polyline points="${pts}" fill="none" stroke="transparent" stroke-width="14"/></g>`
+  }).join('')
+  // labels at the finish end, nudged apart so they don't overlap
+  const labs = rows.map(r => ({ r, y: Y(r.g[4]) })).sort((a, b) => a.y - b.y)
+  for (let i = 1; i < labs.length; i++) labs[i].y = Math.max(labs[i].y, labs[i - 1].y + 12)
+  const text = labs.map(l => `<text x="${W - R0 + 8}" y="${l.y + 4}" class="${l.r === mine ? 'me' : ''}">${esc(l.r.x.short === 'YOU' ? 'You' : l.r.x.name.replace(/ (RC|BC)$/, ''))}</text>`).join('')
+  return `<h3>Gaps through the race</h3><p class="tiny muted">Seconds behind the fastest crew at each mark. Hover or tap a line for its numbers.</p>
+    <svg class="gapchart" viewBox="0 0 ${W} ${Math.max(H, labs[labs.length - 1].y + 14)}" role="img" aria-label="Gaps to the leader at each 500 metre mark">${grid}${lines}${text}</svg>`
 }
 
 function sponsorPanel() {
