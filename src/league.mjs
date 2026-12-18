@@ -295,7 +295,13 @@ export function applyResults(state, race) {
     if (d < 0 && hasJoker) d = Math.round(d / 2)
     if (p.trait === 'hothead') d *= 2
     p.morale = clamp(p.morale + d, 0, 100)
-    if (club.seats.includes(id)) p.fresh = clamp(p.fresh - 12, 0, 100)
+    if (club.seats.includes(id)) { p.fresh = clamp(p.fresh - 12, 0, 100); p.benched = 0 }
+    else {
+      // left out: most rowers mind a bit, Prima Donnas mind a lot, Rookies and Lone Wolves shrug
+      p.benched = (p.benched || 0) + 1
+      const hurt = { diva: 8, rookie: 1, lone: 1, veteran: 2 }[p.trait] ?? 4
+      p.morale = clamp(p.morale - hurt, 0, 100)
+    }
   }
   // AI crews tire a little too
   for (const c of state.clubs) for (const id of c.seats) { const p = P(state, id); p.fresh = clamp(p.fresh - 12, 0, 100) }
@@ -379,6 +385,20 @@ function crewEvents(state, r) {
     const a = P(state, b.a), c = P(state, b.b)
     if (b.kind === 'rivals' && r() < 0.2) { mood(a, -6); mood(c, -6); out.push({ good: false, text: `${fn(a)} and ${fn(c)} are feuding again.` }) }
     if (b.kind === 'friends' && r() < 0.15) { mood(a, 5); mood(c, 5); out.push({ good: true, text: `${fn(a)} and ${fn(c)} went fishing together. Both in good spirits.` }) }
+  }
+  // unhappy bench rowers ask to leave, then go if nothing changes
+  for (const p of squad) {
+    if (p.kind !== 'rower' || club.seats.includes(p.id) || (p.benched || 0) < 2 || p.morale >= 25) { p.wantsOut = false; continue }
+    if (p.wantsOut && club.roster.length > 8 && r() < 0.6) {
+      club.roster = club.roster.filter(x => x !== p.id)
+      delete club.training[p.id]
+      p.wantsOut = false; p.benched = 0; p.morale = 55
+      state.market.push(p.id)
+      out.push({ good: false, text: `${p.name} was tired of the bench and has left the club. They're on the market now.` })
+    } else if (!p.wantsOut) {
+      p.wantsOut = true
+      out.push({ good: false, text: `${p.name} has asked for a seat in the boat or a move elsewhere. Race them soon or they may leave.` })
+    }
   }
   return out
 }

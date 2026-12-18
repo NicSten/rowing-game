@@ -140,3 +140,26 @@ test('head race times are measured from each crew\'s own start', () => {
   assert.ok(Math.abs(head.boats[1].finish - plain.boats[1].finish) < 0.5)
   assert.ok(head.t > plain.t + 30)
 })
+
+test('a rower left on the bench gets unhappy, asks to leave, then goes', () => {
+  const s = L.newGame(21)
+  const pool = s.draftPool.map(id => s.people[id])
+  L.toggleDraft(s, pool.find(p => p.kind === 'cox').id)
+  for (const p of pool.filter(p => p.kind === 'rower').sort((a, b) => a.salary - b.salary).slice(0, 9)) L.toggleDraft(s, p.id)
+  assert.ok(L.finishDraft(s))
+  const spare = s.player.roster.find(id => !s.player.seats.includes(id))
+  const p = s.people[spare]
+  p.trait = 'diva'
+  const start = p.morale
+  let asked = false
+  for (let w = 0; w < 5 && s.player.roster.includes(spare); w++) {
+    p.morale = Math.min(p.morale, 20)
+    const { cond, seed, boats } = L.prepareRace(s)
+    L.applyResults(s, runRace(boats, cond, seed))
+    if (p.wantsOut) asked = true
+  }
+  assert.ok(p.benched > 0 || !s.player.roster.includes(spare))
+  assert.ok(asked, 'asked to leave')
+  assert.ok(start > 20)
+  assert.ok(s.player.roster.length >= 8)
+})

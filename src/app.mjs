@@ -54,7 +54,13 @@ function personCard(p, { picked, sel, compact, action = 'pick', extra = '' } = {
     <div class="nm">${esc(p.name)}</div><div class="sal">${money(p.salary)}</div>
     ${traitTag(p, !compact)}
     <div class="tiny muted">${p.kind === 'cox' ? 'Cox' : 'Rower'} · ${p.weight} kg · age ${p.age} · OVR ${overall(p)}</div>
-    <div class="stats">${st}${cond}</div>${careerLine(p)}${bondLines(p)}${extra}</button>`
+    <div class="stats">${st}${cond}</div>${careerLine(p)}${benchLine(p)}${bondLines(p)}${extra}</button>`
+}
+function benchLine(p) {
+  if (p.kind !== 'rower' || !S.player.roster.includes(p.id)) return ''
+  if (p.wantsOut) return '<div class="pk q">✋ Wants a seat or a move</div>'
+  if ((p.benched || 0) >= 2) return `<div class="tiny bad">Left out ${p.benched} races running</div>`
+  return ''
 }
 function careerLine(p) {
   const c = p.stats
@@ -266,6 +272,7 @@ function helpScreen() {
   return `<div class="panel help"><h2>How to play</h2>
   <p><b>The boat.</b> An eight has 8 rowers and a cox. Seat 8 is <b>stroke</b>: they set the rhythm, so put your best technician there. Seats 3 to 6 are the <b>engine room</b>, where power counts most. Seats 1 and 2, the <b>bow pair</b>, keep the boat level.</p>
   <p><b>Speed</b> comes from power for the boat's weight, technique, the stroke's rhythm, and how well the crew matches (similar technique and weight make a better "set"). Mood and freshness scale everyone's power.</p>
+  <p><b>The bench</b>: rowers left out of the boat lose a little mood each race (a Prima Donna a lot, a Rookie hardly at all). One left out for a while with low mood asks for a seat, and leaves for the market if you keep them on the bench.</p>
   <p><b>Chemistry.</b> Neighbours affect each other. A Joker gets on with anyone, a Veteran calms a Rookie, two Hotheads argue, and very different weights or styles side by side cost speed. The crew report shows every effect live as you shuffle seats.</p>
   <p><b>Race day.</b> Pick a race plan. During the race you can call up to two <b>Power 10s</b> for a short surge, and set the pace: <b>Ease</b> saves energy, <b>Push</b> goes faster but burns it. Every crew burns energy, and an empty crew fades badly at the end. Watch the energy bar.</p>
   <p><b>Head races.</b> The Spring Head is a time trial: crews set off 10 seconds apart and race the clock. Once you're under way, rival boats are drawn where they'd be on the clock beside you.</p>
