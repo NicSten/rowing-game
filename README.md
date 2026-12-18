@@ -11,7 +11,11 @@ A rowing management game. Draft an eight (8 rowers and a cox) under a salary cap
 - **Friends and rivals:** some rowers know each other. Friends side by side row better; rivals next to each other cost speed.
 - **Race day:** a 2,000 m race with fatigue, wind, water, steering and a crew's form on the day, animated top-down. Pick a race plan, set the pace (ease, steady, push) and call up to two Power 10s.
 - **Between races:** per-rower training (power, technique, endurance, rest), mood, freshness, and a weekly transfer market that the rival clubs shop in too.
-- **Season:** points 10-8-6-5-4-3-2-1, the Championship counts double. Then a new season: everyone ages, Rookies grow up, rivals get stronger.
+- **Head race:** the Spring Head is a time trial. Crews start 10 seconds apart and race the clock, and rivals are drawn on the clock beside you.
+- **Rival clubs:** each has a style (Technicians, Engine room, Sprinters and so on) that shapes who they sign and how they race. Scout them from the standings.
+- **Commentary and sound:** a live commentary ticker, a start horn, stroke splashes and Power 10 calls (with a mute button).
+- **Season:** points 10-8-6-5-4-3-2-1, the Championship counts double. Season awards, club records and career stats for every rower. Then a new season: everyone ages, Rookies grow up, older rowers retire, new graduates arrive and rivals get stronger.
+- **Difficulty:** Easy, Normal or Hard, picked when you start.
 
 ## Code
 Plain ES modules, no build step.
@@ -19,4 +23,5 @@ Plain ES modules, no build step.
 - `src/sim.mjs` the race model (pure, used by tests and the animation)
 - `src/league.mjs` draft, AI clubs, training, market, standings
 - `src/app.mjs` screens, `src/race-view.mjs` the animated race
+- `src/commentary.mjs` race commentary, `src/sound.mjs` synthesised race sounds
 - `node --test test/*.test.mjs` runs the tests
