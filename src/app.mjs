@@ -195,6 +195,7 @@ function boatScreen() {
   return `${off}<div class="grid2"><div class="panel">
       <div class="bar"><h2 style="flex:1">Your eight</h2><button class="small" data-a="suggest">Coach's lineup</button></div>
       <p class="tiny muted">Tap a rower, then tap another seat or a bench rower to swap them. The lines between seats show crew chemistry.</p>
+      <div class="slots tiny">Saved lineups: ${L.LINEUP_SLOTS.map(k => `<span class="slot"><b>${k}</b> <button class="small" data-a="lsave" data-k="${k}">Save</button>${S.lineups && S.lineups[k] ? `<button class="small" data-a="lload" data-k="${k}">Use</button>` : ''}</span>`).join('')}</div>
       <div class="boat">${html}</div>
       <div class="bench"><h3>Bench</h3>${bench.length ? `<div class="cards">${bench.map(p => personCard(p, { compact: true, sel: ui.sel === p.id })).join('')}</div>` : '<p class="muted tiny">Nobody on the bench. Sign a spare in the Market so you can rest people.</p>'}</div>
     </div>
@@ -323,6 +324,7 @@ function helpScreen() {
   return `<div class="panel help"><h2>How to play</h2>
   <p><b>The boat.</b> An eight has 8 rowers and a cox. Seat 8 is <b>stroke</b>: they set the rhythm, so put your best technician there. Seats 3 to 6 are the <b>engine room</b>, where power counts most. Seats 1 and 2, the <b>bow pair</b>, keep the boat level.</p>
   <p><b>Speed</b> comes from power for the boat's weight, technique, the stroke's rhythm, and how well the crew matches (similar technique and weight make a better "set"). Neighbours who race side by side again and again also gel a little (from 3 races together), so a settled lineup pays off. Mood and freshness scale everyone's power. Racing a rower whose freshness is below 40 can injure them: an injured rower rows at 85% and only heals while resting on the bench.</p>
+  <p><b>Saved lineups</b>: on the Boat screen you can save up to three seat orders (A, B and C), say one for a headwind and one for flat water, and put any of them back in the boat with one tap.</p>
   <p><b>Friendly races</b>: on the League tab, copy your crew code and send it to a friend, or paste theirs to race your eight against theirs. Friendlies don't count and don't tire anyone.</p>
   <p><b>Boathouse upgrades</b>: every regatta pays prize money into club funds. On the Squad tab you can spend it on a faster boat, a gym for better training, or a physio who prevents and heals injuries.</p>
   <p><b>Derby</b>: each season one rival club is your derby rival. Finishing ahead of them lifts the whole squad's mood, and finishing behind them dents it.</p>
@@ -541,6 +543,8 @@ document.addEventListener('click', e => {
         L.swapSeats(club, ui.sel, id); ui.sel = null
       }
       break
+    case 'lsave': L.saveLineup(S, el.dataset.k); toast(`Lineup saved in slot ${el.dataset.k}.`); break
+    case 'lload': { const err = L.loadLineup(S, el.dataset.k); toast(err || `Lineup ${el.dataset.k} is in the boat.`); ui.sel = null; break }
     case 'suggest': L.suggestSeats(S, S.player); toast('The coach set a lineup. You can probably beat it.'); break
     case 'raceday': save(); startRace(); return
     case 'copycode': {

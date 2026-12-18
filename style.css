@@ -162,3 +162,5 @@ button.ghost{background:transparent;border-color:transparent;color:inherit;text-
 .camps{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;margin-bottom:12px}
 .camp{display:flex;flex-direction:column;gap:3px;text-align:left;padding:10px;border-radius:10px}
 .camp.on{outline:3px solid var(--accent)}
+.slots{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:6px 0 10px}
+.slot{display:inline-flex;gap:4px;align-items:center}

@@ -147,6 +147,23 @@ export function optimizeSeats(state, club, cond, iters = 60) {
   return best
 }
 
+// Saved lineups: three slots for the player's seat order, e.g. one for a headwind.
+export const LINEUP_SLOTS = ['A', 'B', 'C']
+export function saveLineup(state, slot) {
+  state.lineups = state.lineups || {}
+  state.lineups[slot] = state.player.seats.slice()
+}
+// Returns an error message, or null once the lineup is back in the boat.
+export function loadLineup(state, slot) {
+  const seats = state.lineups && state.lineups[slot]
+  if (!seats) return 'Nothing saved in that slot yet.'
+  const club = state.player
+  const missing = seats.filter(id => !club.roster.includes(id))
+  if (missing.length) return `${missing.map(id => P(state, id).name).join(' and ')} ${missing.length > 1 ? 'have' : 'has'} left the club since you saved that lineup.`
+  club.seats = seats.slice()
+  return null
+}
+
 export function lineupProblems(state, club) {
   const out = []
   const rowers = club.roster.filter(id => P(state, id).kind === 'rower')

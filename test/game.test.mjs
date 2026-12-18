@@ -373,3 +373,21 @@ test('a pre-season camp changes the squad for next season', () => {
   assert.equal(s.people[id].morale, Math.min(100, m + 12))
   assert.equal(s.gel[pairKey(s.player.seats[0], s.player.seats[1])], 2)
 })
+
+test('a saved lineup comes back, and says who has left', () => {
+  const s = L.newGame(27)
+  const pool = s.draftPool.map(id => s.people[id])
+  L.toggleDraft(s, pool.find(p => p.kind === 'cox').id)
+  for (const p of pool.filter(p => p.kind === 'rower').sort((a, b) => a.salary - b.salary).slice(0, 9)) L.toggleDraft(s, p.id)
+  assert.ok(L.finishDraft(s))
+  const saved = s.player.seats.slice()
+  L.saveLineup(s, 'A')
+  L.swapSeats(s.player, saved[0], saved[7])
+  assert.notDeepEqual(s.player.seats, saved)
+  assert.equal(L.loadLineup(s, 'A'), null)
+  assert.deepEqual(s.player.seats, saved)
+  assert.match(L.loadLineup(s, 'B'), /Nothing saved/)
+  const gone = saved[2]
+  s.player.roster = s.player.roster.filter(id => id !== gone)
+  assert.match(L.loadLineup(s, 'A'), /left the club/)
+})
