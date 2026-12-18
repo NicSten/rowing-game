@@ -1,6 +1,6 @@
 // Season, clubs, training, transfers and standings.
 import { rng, pick, between, clamp, makeRower, makeCox, resetIds, peekId, CLUBS, salary, overall } from './data.mjs'
-import { predict, PLANS } from './sim.mjs'
+import { predict, PLANS, fmtTime } from './sim.mjs'
 
 export const CAP = 90000
 export const MAX_ROWERS = 10
@@ -149,6 +149,7 @@ export function finishDraft(state) {
   const club = state.player
   if (lineupProblems(state, { ...club, seats: [1, 2, 3, 4, 5, 6, 7, 8] }).length || payroll(state, club) > CAP) return false
   suggestSeats(state, club)
+  snapshot(state)
   state.draftPool = state.draftPool.filter(id => !club.roster.includes(id) && id !== club.cox)
   state.market = state.draftPool.slice()
   refreshMarket(state)
@@ -178,6 +179,7 @@ export function refreshMarket(state) {
 export function sign(state, id) {
   const club = state.player, p = P(state, id)
   if (!state.market.includes(id)) return 'Not on the market.'
+  if (p.ovr0 == null) p.ovr0 = overall(p)
   if (p.kind === 'cox') {
     const old = club.cox ? P(state, club.cox).salary : 0
     if (payroll(state, club) - old + p.salary > CAP) return 'That would put you over the salary cap.'
@@ -240,6 +242,23 @@ export function applyResults(state, race) {
   for (const res of reg.results) state.standings[res.short] += res.points
   const pIdx = order.findIndex(s => s.boat.isPlayer)
   state.lastPlace = pIdx + 1
+  // stats and records
+  const myTime = order[pIdx].finish
+  state.records = state.records || {}
+  const best = state.records.best
+  if (!best || myTime < best.time) {
+    reg.record = !!best
+    state.records.best = { time: myTime, regatta: reg.name, season: state.season, cond: { ...reg.cond } }
+  }
+  const lb = state.records.league
+  if (!lb || order[0].finish < lb.time) state.records.league = { time: order[0].finish, club: order[0].boat.name, regatta: reg.name, season: state.season }
+  for (const id of [...state.player.seats, state.player.cox]) {
+    const p = P(state, id)
+    p.stats = p.stats || { races: 0, wins: 0, podiums: 0 }
+    p.stats.races++
+    if (pIdx === 0) p.stats.wins++
+    if (pIdx < 3) p.stats.podiums++
+  }
   const delta = [10, 6, 3, 0, -3, -5, -7, -10][pIdx]
   const club = state.player
   const hasJoker = club.seats.some(id => P(state, id).trait === 'joker')
@@ -255,7 +274,7 @@ export function applyResults(state, race) {
   for (const c of state.clubs) for (const id of c.seats) { const p = P(state, id); p.fresh = clamp(p.fresh - 12, 0, 100) }
   state.log.unshift(`${reg.name}: ${club.name} finished ${ordinal(pIdx + 1)} (+${reg.results[pIdx].points} pts).`)
   state.week++
-  if (state.week >= state.regattas.length) { state.phase = 'done'; return }
+  if (state.week >= state.regattas.length) { state.phase = 'done'; state.awards = seasonAwards(state); return }
   weekly(state)
 }
 
@@ -365,6 +384,8 @@ export function newSeason(state) {
   state.regattas = REGATTAS.map(([name, prestige]) => ({ name, prestige, cond: rollCond(r), results: null }))
   state.standings = Object.fromEntries(allClubs(state).map(c => [c.short, 0]))
   refreshMarket(state)
+  snapshot(state)
+  state.awards = null
   state.log.unshift(`Season ${state.season} begins.`)
 }
 
@@ -373,3 +394,34 @@ export function table(state) {
     .sort((a, b) => b.pts - a.pts)
 }
 export const ordinal = n => n + (['th', 'st', 'nd', 'rd'][(n % 100 - 20) % 10] || ['th', 'st', 'nd', 'rd'][n % 100] || 'th')
+
+// ---- Awards and records ----
+function snapshot(state) {
+  for (const id of [...state.player.roster, state.player.cox]) { const p = P(state, id); p.ovr0 = overall(p); p.statsAtStart = p.stats ? { ...p.stats } : null }
+}
+
+export function seasonAwards(state) {
+  const t = table(state)
+  const me = t.findIndex(x => x.isPlayer)
+  const club = state.player
+  const crew = club.roster.map(id => P(state, id))
+  const aw = []
+  aw.push({ title: 'League champions', who: t[0].name, why: `${t[0].pts} points` })
+  // fastest time of the season
+  let fast = null
+  for (const r of state.regattas) if (r.results && (!fast || r.results[0].time < fast.time)) fast = { ...r.results[0], regatta: r.name }
+  if (fast) aw.push({ title: 'Fastest crew of the year', who: fast.name, why: `${fmtTime(fast.time)} at the ${fast.regatta}` })
+  const gain = p => overall(p) - (p.ovr0 ?? overall(p))
+  const imp = crew.slice().sort((a, b) => gain(b) - gain(a))[0]
+  if (imp && gain(imp) > 0) aw.push({ title: 'Most improved', who: imp.name, why: `up ${gain(imp)} overall this season`, mine: true })
+  const seasonRaces = p => (p.stats ? p.stats.races : 0) - (p.statsAtStart ? p.statsAtStart.races : 0)
+  const iron = crew.slice().sort((a, b) => seasonRaces(b) - seasonRaces(a) || overall(b) - overall(a))[0]
+  if (iron && seasonRaces(iron) > 0) aw.push({ title: 'Iron seat', who: iron.name, why: `rowed ${seasonRaces(iron)} of ${state.regattas.length} races`, mine: true })
+  const mvp = crew.filter(p => club.seats.includes(p.id)).sort((a, b) => overall(b) - overall(a))[0]
+  if (mvp) aw.push({ title: 'Crew MVP', who: mvp.name, why: `the top-rated rower in your boat (${overall(mvp)})`, mine: true })
+  const fav = crew.slice().sort((a, b) => b.morale - a.morale)[0]
+  if (fav) aw.push({ title: 'Boathouse favourite', who: fav.name, why: `the happiest rower in the club`, mine: true })
+  state.history = state.history || []
+  state.history.push({ season: state.season, place: me + 1, pts: t[me].pts, champion: t[0].name })
+  return aw
+}

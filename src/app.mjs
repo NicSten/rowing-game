@@ -32,7 +32,12 @@ function personCard(p, { picked, sel, compact, action = 'pick', extra = '' } = {
     <div class="nm">${esc(p.name)}</div><div class="sal">${money(p.salary)}</div>
     ${traitTag(p, !compact)}
     <div class="tiny muted">${p.kind === 'cox' ? 'Cox' : 'Rower'} · ${p.weight} kg · age ${p.age} · OVR ${overall(p)}</div>
-    <div class="stats">${st}${cond}</div>${bondLines(p)}${extra}</button>`
+    <div class="stats">${st}${cond}</div>${careerLine(p)}${bondLines(p)}${extra}</button>`
+}
+function careerLine(p) {
+  const c = p.stats
+  if (!c || !c.races || !S.player.roster.concat(S.player.cox).includes(p.id)) return ''
+  return `<div class="tiny muted">${c.races} race${c.races > 1 ? 's' : ''} · ${c.wins} win${c.wins === 1 ? '' : 's'} · ${c.podiums} podium${c.podiums === 1 ? '' : 's'}</div>`
 }
 function bondLines(p) {
   return L.bondsOf(S, p.id).map(b => `<div class="pk ${b.kind === 'friends' ? 'p' : 'q'}">${b.kind === 'friends' ? '♥ Friends with ' : '⚡ Rivals with '}${esc(b.other.name)}</div>`).join('')
@@ -203,7 +208,17 @@ function leagueScreen() {
       return `<tr><td><b>${esc(r.name)}</b><div class="tiny muted">${prestigeText(r.prestige)}</div></td><td class="tiny">${i >= S.week ? 'Forecast: ' : ''}${condText(r.cond)}</td>
       <td class="tiny">${r.results ? esc(r.results[0].name) + ' ' + fmtTime(r.results[0].time) : ''}</td><td class="tiny">${r.results ? L.ordinal(me + 1) + ' ' + fmtTime(r.results[me].time) : ''}</td></tr>`
     }).join('')}</table>
+    ${clubRecords()}
     <h3>News</h3><ul class="notes tiny">${S.log.slice(0, 14).map(l => `<li>${esc(l)}</li>`).join('')}</ul></div></div>${scoutPanel()}`
+}
+
+function clubRecords() {
+  const rec = S.records || {}, h = S.history || []
+  if (!rec.best && !h.length) return ''
+  return `<h3>Club records</h3><ul class="notes tiny">
+    ${rec.best ? `<li>Your fastest 2k: <b>${fmtTime(rec.best.time)}</b>, ${esc(rec.best.regatta)}, season ${rec.best.season} (${esc(condText(rec.best.cond))})</li>` : ''}
+    ${rec.league ? `<li>League record: <b>${fmtTime(rec.league.time)}</b> by ${esc(rec.league.club)}, ${esc(rec.league.regatta)}, season ${rec.league.season}</li>` : ''}
+    ${h.map(x => `<li>Season ${x.season}: you finished ${L.ordinal(x.place)} with ${x.pts} pts${x.place === 1 ? ' 🏆' : ` (champions: ${esc(x.champion)})`}</li>`).join('')}</ul>`
 }
 
 function scoutPanel() {
@@ -234,6 +249,7 @@ function resultsScreen() {
   return `<div class="panel" style="max-width:760px;margin:0 auto"><h2>${esc(r.name)} result</h2>
     <div class="result-place ${me < 3 ? 'good' : me > 4 ? 'bad' : ''}">${L.ordinal(me + 1)} place · +${r.results[me].points} pts</div>
     <p class="muted">${condText(r.cond)}${r.changed ? ' (the wind changed on race day)' : ''}</p>
+    ${S.records && S.records.best && r.record ? `<div class="record">New club record: ${fmtTime(S.records.best.time)}</div>` : ''}
     <table class="list"><tr><th>#</th><th>Crew</th><th>500</th><th>1000</th><th>1500</th><th>Finish</th><th>Gap</th><th>Pts</th></tr>
     ${r.results.map((x, i) => `<tr class="${x.short === 'YOU' ? 'me' : ''}"><td>${i + 1}</td><td>${esc(x.name)}</td><td>${fmtTime(x.splits[500])}</td><td>${fmtTime(x.splits[1000])}</td><td>${fmtTime(x.splits[1500])}</td><td><b>${fmtTime(x.time)}</b></td><td>${i ? '+' + (x.time - win).toFixed(1) : ''}</td><td>${x.points}</td></tr>`).join('')}</table>
     ${S.events && S.events.length && S.phase !== 'done' ? `<h3>In the boathouse</h3><ul class="notes tiny">${S.events.map(e => `<li class="${e.good ? 'good' : 'bad'}">${esc(e.text)}</li>`).join('')}</ul>` : ''}
@@ -246,6 +262,7 @@ function seasonEnd() {
   return `<div class="panel" style="max-width:640px;margin:0 auto"><h2>Season ${S.season} is over</h2>
     <div class="result-place ${me === 0 ? 'good' : ''}">${me === 0 ? 'League champions!' : 'You finished ' + L.ordinal(me + 1)}</div>
     <table class="list">${t.map((r, i) => `<tr class="${r.isPlayer ? 'me' : ''}"><td>${i + 1}</td><td>${esc(r.name)}</td><td>${r.pts}</td></tr>`).join('')}</table>
+    ${S.awards && S.awards.length ? `<h3>Season awards</h3><div class="awards">${S.awards.map(a => `<div class="award${a.mine ? ' mine' : ''}"><div class="tiny muted">${esc(a.title)}</div><b>${esc(a.who)}</b><div class="tiny">${esc(a.why)}</div></div>`).join('')}</div>` : ''}
     <p>Next season everyone is a year older, Rookies grow up, and your rivals get stronger.</p>
     <button class="primary" data-a="nextseason">Start season ${S.season + 1}</button></div>`
 }

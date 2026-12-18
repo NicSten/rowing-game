@@ -87,6 +87,12 @@ test('AI clubs stay under the cap and a full season plays out', () => {
   assert.equal(s.phase, 'done')
   const total = Object.values(s.standings).reduce((a, b) => a + b, 0)
   assert.equal(total, L.POINTS.reduce((a, b) => a + b) * 7)
+  assert.ok(s.awards.length >= 3, 'season awards handed out')
+  assert.equal(s.history.length, 1)
+  assert.ok(s.records.best.time > 300)
+  const seated = s.people[s.player.seats[0]]
+  assert.ok(seated.stats.races >= 1)
   L.newSeason(s)
   assert.equal(s.season, 2)
+  assert.equal(s.awards, null)
 })

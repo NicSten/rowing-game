@@ -99,3 +99,8 @@ table.list tr.me td { background: #fff4ea; font-weight: 600 }
 .traitgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px }
 .traitgrid div { border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; background: #fff }
 .result-place { font-size: 28px; font-weight: 800 }
+
+.record{display:inline-block;margin:4px 0 10px;padding:4px 12px;border-radius:8px;background:#ffe2b8;color:#8a4500;font-weight:700}
+.awards{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px;margin:8px 0 14px}
+.award{border:1px solid var(--line,#d8dee6);border-radius:10px;padding:8px 10px;text-align:left}
+.award.mine{border-color:var(--accent,#e8772e);background:rgba(232,119,46,.07)}
