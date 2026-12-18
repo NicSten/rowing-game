@@ -404,3 +404,21 @@ test('head-to-head records count every rival in every race', () => {
   const placeSum = Object.values(s.h2h).reduce((a, h) => a + h.l, 0)
   assert.ok(placeSum >= 0 && placeSum <= 14)
 })
+
+test('a replay with the recorded calls finishes exactly like the race', () => {
+  const s = L.newGame(31)
+  const boats = s.clubs.map(c => L.boatOf(s, c)); boats[0] = { ...boats[0], isPlayer: true }
+  const snap = JSON.parse(JSON.stringify(boats))
+  const live = createRace(boats, calm, 77), script = []
+  while (!live.done) {
+    if (Math.abs(live.t - 60) < 1e-9) { live.boats[0].pace = 1.04; script.push({ t: live.t, k: 'pace', i: 0, v: 1.04 }) }
+    if (Math.abs(live.t - 200) < 1e-9 && callPower10(live, 0)) script.push({ t: live.t, k: 'p10', i: 0 })
+    stepRace(live)
+  }
+  const again = createRace(snap, calm, 77); again.script = script.map(e => ({ ...e }))
+  while (!again.done) stepRace(again)
+  assert.deepEqual(again.boats.map(b => b.finish), live.boats.map(b => b.finish))
+  const plain = createRace(JSON.parse(JSON.stringify(snap)), calm, 77)
+  while (!plain.done) stepRace(plain)
+  assert.notEqual(plain.boats[0].finish, live.boats[0].finish)
+})

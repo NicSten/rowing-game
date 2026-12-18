@@ -159,6 +159,11 @@ export function callPower10(race, idx) {
 
 export function stepRace(race, dt = 0.25) {
   windShift(race)
+  // a replay feeds back the player's recorded calls at the moments they were made
+  if (race.script) while (race.script.length && race.script[0].t <= race.t + 1e-9) {
+    const e = race.script.shift()
+    if (e.k === 'p10') callPower10(race, e.i); else race.boats[e.i].pace = e.v
+  }
   const { cond, r } = race
   const leader = Math.max(...race.boats.map(s => s.dist))
   for (let bi = 0; bi < race.boats.length; bi++) {

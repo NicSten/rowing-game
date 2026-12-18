@@ -336,6 +336,7 @@ function helpScreen() {
   <p><b>The bench</b>: rowers left out of the boat lose a little mood each race (a Prima Donna a lot, a Rookie hardly at all). One left out for a while with low mood asks for a seat, and leaves for the market if you keep them on the bench.</p>
   <p><b>Chemistry.</b> Neighbours affect each other. A Joker gets on with anyone, a Veteran calms a Rookie, two Hotheads argue, and very different weights or styles side by side cost speed. The crew report shows every effect live as you shuffle seats.</p>
   <p><b>Race day.</b> Pick a race plan. During the race you can call up to two <b>Power 10s</b> for a short surge, and set the pace: <b>Ease</b> saves energy, <b>Push</b> goes faster but burns it. Every crew burns energy, and an empty crew fades badly at the end. Watch the energy bar. On a keyboard, Space calls a Power 10 and 1, 2 and 3 set the pace.</p>
+  <p><b>Replays</b>: on the result screen, Watch the race again replays the same race, with your Power 10s and pace changes played back when you made them.</p>
   <p><b>Head races.</b> The Spring Head is a time trial: crews set off 10 seconds apart and race the clock. Once you're under way, rival boats are drawn where they'd be on the clock beside you.</p>
   <p><b>Friends and rivals.</b> Some rowers know each other. Old friends side by side row better together; bitter rivals next to each other cost speed. It's shown on their cards.</p>
   <p><b>Between races.</b> Set training, rest tired rowers, and use the market. Prima Donnas sulk if they're not at stroke. Wind and water change who's good on the day.</p>
@@ -355,6 +356,7 @@ function resultsScreen() {
   return `<div class="panel" style="max-width:760px;margin:0 auto"><h2>${esc(r.name)} result</h2>
     <div class="result-place ${me < 3 ? 'good' : me > 4 ? 'bad' : ''}">${L.ordinal(me + 1)} place · +${r.results[me].points} pts</div>
     <p class="muted">${condText(r.cond)}${r.changed ? ' (the wind changed on race day)' : ''}${r.shift ? `, turning to ${CONDITIONS.wind[r.shift].toLowerCase()} partway through the race` : ''}${S.lastPrize ? ` · ${money(S.lastPrize)} prize money (club funds now ${money(S.funds)})` : ''}</p>
+    ${ui.replay ? '<p><button class="small" data-a="replay">Watch the race again</button></p>' : ''}
     ${S.lastStar ? `<p class="tiny">Rower of the race: <b>${esc(S.lastStar.name)}</b> in seat ${S.lastStar.seat}. Their mood is up.</p>` : ''}
     ${S.lastDerby ? `<div class="record ${S.lastDerby.won ? '' : 'miss'}">${S.lastDerby.won ? 'Derby won: you beat ' : 'Derby lost to '}${esc(S.lastDerby.name)}</div>` : ''}
     ${S.records && S.records.best && r.record ? `<div class="record">New club record: ${fmtTime(S.records.best.time)}</div>` : ''}
@@ -440,19 +442,21 @@ function seasonEnd() {
 
 // ---------- race ----------
 const sound = new Sound()
-function startRace(friendly) {
-  const probs = L.lineupProblems(S, S.player)
-  if (probs.length) return toast(probs[0])
-  const { cond, seed, boats, starts } = friendly || L.prepareRace(S)
+function startRace(friendly, replay) {
+  if (!replay) { const probs = L.lineupProblems(S, S.player); if (probs.length) return toast(probs[0]) }
+  const { cond, seed, boats, starts } = replay || friendly || L.prepareRace(S)
+  const snap = replay || friendly ? null : JSON.parse(JSON.stringify({ cond, seed, boats, starts }))
   const race = createRace(boats, cond, seed, { starts })
+  const script = []
+  if (replay) race.script = replay.script.map(e => ({ ...e }))
   const playerIdx = boats.findIndex(b => b.isPlayer)
-  const reg = friendly ? { name: 'Friendly race' } : S.regattas[S.week]
+  const reg = replay ? { name: replay.name + ' (replay)', changed: replay.changed } : friendly ? { name: 'Friendly race' } : S.regattas[S.week]
   ui.race = true
   header()
-  $('#app').innerHTML = `<div class="panel" style="padding:10px 14px"><b>${esc(reg.name)}</b>${starts ? ' · head race, against the clock' : ''} · ${condText(cond)}${reg.changed ? ' <span class="bad">(wind changed!)</span>' : ''} · ${PLANS[S.player.plan].name}</div>
+  $('#app').innerHTML = `<div class="panel" style="padding:10px 14px"><b>${esc(reg.name)}</b>${starts ? ' · head race, against the clock' : ''} · ${condText(cond)}${reg.changed ? ' <span class="bad">(wind changed!)</span>' : ''} · ${PLANS[boats[playerIdx].plan || 'even'].name}</div>
     <div class="race-wrap"><canvas id="race"></canvas>
-    <div class="race-ctl"><button class="p10" id="p10">Power 10</button><span id="p10n"></span>
-    <span class="tiny">Pace</span>${[['Ease', 0.96], ['Steady', 1], ['Push', 1.04]].map(([n, v]) => `<button class="small" data-pace="${v}">${n}</button>`).join('')}<div class="spacer"></div>
+    <div class="race-ctl">${replay ? '<span class="tiny muted">Replay: your calls are played back as you made them.</span>' : `<button class="p10" id="p10">Power 10</button><span id="p10n"></span>
+    <span class="tiny">Pace</span>${[['Ease', 0.96], ['Steady', 1], ['Push', 1.04]].map(([n, v]) => `<button class="small" data-pace="${v}">${n}</button>`).join('')}`}<div class="spacer"></div>
     <span class="tiny">Speed</span>${[2, 6, 15, 40].map(x => `<button class="small" data-spd="${x}">${x}×</button>`).join('')}<button class="small" id="skip">Skip to finish</button><button class="small" id="snd" aria-pressed="${sound.on}">${sound.on ? 'Sound on' : 'Sound off'}</button><span class="tiny muted keys">Keys: Space for Power 10, 1 2 3 for pace</span></div>
     <ul class="ticker" id="ticker"></ul></div>`
   const com = new Commentator(race, playerIdx, reg.name)
@@ -476,6 +480,7 @@ function startRace(friendly) {
     },
     onEnd: () => {
       raceKeys = null
+      if (replay) { ui.race = false; render(); try { window.scrollTo(0, 0) } catch { } return }
       if (friendly) {
         const me = race.boats[playerIdx], them = race.boats[1 - playerIdx]
         ui.friendly = { won: me.finish < them.finish, gap: Math.abs(me.finish - them.finish), mine: me.finish, theirs: them.finish, name: them.boat.name, cond }
@@ -484,22 +489,23 @@ function startRace(friendly) {
       }
       L.applyResults(S, race)
       ui.results = { ...S.regattas[S.week - 1], cond, changed: reg.changed, shift: race.shift && race.shift.done ? race.shift.wind : null, story: com.lines.map(l => ({ text: l.text, kind: l.kind })) }
+      ui.replay = { ...snap, script, name: reg.name, changed: reg.changed }
       ui.race = false
       save(); render(); try { window.scrollTo(0, 0) } catch { }
     },
   })
-  const p10n = () => $('#p10n').textContent = `${race.boats[playerIdx].p10Left} left`
+  const p10n = () => { if ($('#p10n')) $('#p10n').textContent = `${race.boats[playerIdx].p10Left} left` }
   p10n()
-  $('#p10').onclick = () => { if (view.power10()) { toast('Power 10!'); sound.power10() } p10n() }
+  if (!replay) $('#p10').onclick = () => { const t = race.t; if (view.power10()) { script.push({ t, k: 'p10', i: playerIdx }); toast('Power 10!'); sound.power10() } p10n() }
   $('#snd').onclick = () => { const on = sound.toggle(); $('#snd').textContent = on ? 'Sound on' : 'Sound off'; $('#snd').setAttribute('aria-pressed', on) }
   const spd = x => { view.speed = x; document.querySelectorAll('[data-spd]').forEach(b => b.classList.toggle('on', +b.dataset.spd === x)) }
   document.querySelectorAll('[data-spd]').forEach(b => b.onclick = () => spd(+b.dataset.spd))
   $('#skip').onclick = () => view.skip()
-  const pace = v => { race.boats[playerIdx].pace = v; document.querySelectorAll('[data-pace]').forEach(b => b.classList.toggle('on', +b.dataset.pace === v)) }
+  const pace = v => { if (!replay) { race.boats[playerIdx].pace = v; script.push({ t: race.t, k: 'pace', i: playerIdx, v }) } document.querySelectorAll('[data-pace]').forEach(b => b.classList.toggle('on', +b.dataset.pace === v)) }
   document.querySelectorAll('[data-pace]').forEach(b => b.onclick = () => pace(+b.dataset.pace))
   pace(1)
   spd(6)
-  raceKeys = { p10: () => $('#p10').click(), pace: k => pace([0.96, 1, 1.04][k]), skip: () => view.skip() }
+  raceKeys = replay ? null : { p10: () => $('#p10').click(), pace: k => pace([0.96, 1, 1.04][k]), skip: () => view.skip() }
   view.start()
   sound.horn()
 }
@@ -522,6 +528,7 @@ document.addEventListener('click', e => {
   const a = el.dataset.a, id = +el.dataset.id
   switch (a) {
     case 'start': S = L.newGame(Date.now() % 1e9, ($('#clubname').value || 'Your Club').trim(), (document.querySelector('[name=diff]:checked') || {}).value || 'normal'); ui.tab = 'boat'; break
+    case 'replay': if (ui.replay) startRace(null, ui.replay); return
     case 'camp': S.camp = S.camp === el.dataset.k ? null : el.dataset.k; break
     case 'rename': { const n = ($('#rename').value || '').trim().slice(0, 30); if (!n) return toast('Give the club a name first.'); S.player.name = n; toast(`You're now ${n}.`); break }
     case 'newgame':
@@ -567,7 +574,7 @@ document.addEventListener('click', e => {
     }
     case 'sign': { const err = L.sign(S, id); toast(err || 'Signed ' + S.people[id].name); break }
     case 'release': { const p = S.people[id]; return ask(`Release ${p.name}? They go back on the market.`, 'Release', () => { const err = L.release(S, id); if (err) toast(err); save() }) }
-    case 'continue': ui.results = null; ui.tab = 'boat'; break
+    case 'continue': ui.results = null; ui.replay = null; ui.tab = 'boat'; break
     case 'nextseason': L.newSeason(S); ui.tab = 'boat'; ui.hideOff = false; break
     case 'upgrade': {
       const u = L.UPGRADES[el.dataset.k], cost = u.cost[L.upg(S, el.dataset.k)]
