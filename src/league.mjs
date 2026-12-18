@@ -396,9 +396,11 @@ export function newSeason(state) {
     p.salary = salary(p)
   }
   for (const c of state.clubs) c.level++
+  retirements(state, r)
   state.regattas = REGATTAS.map(([name, prestige]) => ({ name, prestige, cond: rollCond(r), results: null }))
   state.standings = Object.fromEntries(allClubs(state).map(c => [c.short, 0]))
   refreshMarket(state)
+  universityClass(state, r)
   snapshot(state)
   state.awards = null
   state.log.unshift(`Season ${state.season} begins.`)
@@ -439,4 +441,62 @@ export function seasonAwards(state) {
   state.history = state.history || []
   state.history.push({ season: state.season, place: me + 1, pts: t[me].pts, champion: t[0].name })
   return aw
+}
+
+// ---- Retirements and new rookies (new season) ----
+const retires = (p, r) => p.kind === 'cox' ? p.age >= 41 || (p.age >= 38 && r() < 0.35) : p.age >= 37 || (p.age >= 35 && r() < 0.35)
+
+function freshRower(state, r, season) {
+  resetIds(state.nextId)
+  const p = makeRower(r, (season - 1) * 2)
+  if (p.trait !== 'rookie') { p.trait = 'rookie'; p.age = between(r, 18, 21); p.power -= 6; p.technique -= 6 }
+  p.salary = salary(p)
+  state.people[p.id] = p
+  state.nextId = peekId()
+  return p
+}
+
+function retirements(state, r) {
+  state.retired = []
+  const gone = new Set()
+  for (const p of Object.values(state.people)) if (!p.retired && retires(p, r)) { p.retired = true; gone.add(p.id) }
+  if (!gone.size) return
+  state.market = state.market.filter(id => !gone.has(id))
+  for (const c of allClubs(state)) {
+    const mine = !!c.isPlayer
+    const left = c.roster.filter(id => gone.has(id))
+    if (!left.length && !gone.has(c.cox)) continue
+    for (const id of left) {
+      const p = P(state, id)
+      if (mine) state.retired.push(`${p.name} retires at ${p.age}${p.stats ? ` after ${p.stats.races} races and ${p.stats.wins} wins for the club` : ''}.`)
+      else state.log.unshift(`${p.name} of ${c.name} retires at ${p.age}.`)
+      delete c.training[id]
+    }
+    c.roster = c.roster.filter(id => !gone.has(id))
+    // keep at least 8 rowers: bring someone up from the university squad
+    while (c.roster.length < 8) {
+      const n = freshRower(state, r, state.season)
+      c.roster.push(n.id)
+      if (mine) state.retired.push(`${n.name} joins from the university squad to fill the gap.`)
+    }
+    // fill empty seats with whoever is not already seated, keeping everyone else where they were
+    c.seats = c.seats.map(id => gone.has(id) ? null : id)
+    for (let i = 0; i < c.seats.length; i++) if (!c.seats[i]) c.seats[i] = c.roster.find(x => !c.seats.includes(x))
+    if (gone.has(c.cox)) {
+      const old = P(state, c.cox)
+      if (mine) state.retired.push(`Your cox ${old.name} retires at ${old.age}.`)
+      resetIds(state.nextId)
+      const n = makeCox(r, (state.season - 1) * 2)
+      state.people[n.id] = n
+      state.nextId = peekId()
+      c.cox = n.id
+      if (mine) state.retired.push(`${n.name} steps in as your new cox.`)
+    }
+  }
+  for (const t of state.retired.slice().reverse()) state.log.unshift(t)
+}
+
+function universityClass(state, r) {
+  for (let i = 0; i < 2; i++) state.market.push(freshRower(state, r, state.season).id)
+  state.log.unshift('Two university graduates are on the market.')
 }

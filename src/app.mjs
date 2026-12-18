@@ -148,7 +148,9 @@ function boatScreen() {
   const field = L.allClubs(S).map(c => ({ c, t: predict(L.boatOf(S, c), cond) })).sort((x, y) => x.t - y.t)
   const mine = field.findIndex(f => f.c.isPlayer)
   const good = a.notes.filter(n => n.good), bad = a.notes.filter(n => !n.good)
-  return `<div class="grid2"><div class="panel">
+  const off = S.week === 0 && S.season > 1 && S.retired && S.retired.length && !ui.hideOff
+    ? `<div class="panel"><div class="bar"><h2 style="flex:1">Off-season news</h2><button class="small" data-a="hideoff">OK</button></div><ul class="notes">${S.retired.map(t => `<li>${esc(t)}</li>`).join('')}</ul></div>` : ''
+  return `${off}<div class="grid2"><div class="panel">
       <div class="bar"><h2 style="flex:1">Your eight</h2><button class="small" data-a="suggest">Coach's lineup</button></div>
       <p class="tiny muted">Tap a rower, then tap another seat or a bench rower to swap them. The lines between seats show crew chemistry.</p>
       <div class="boat">${html}</div>
@@ -276,7 +278,7 @@ function seasonEnd() {
     <div class="result-place ${me === 0 ? 'good' : ''}">${me === 0 ? 'League champions!' : 'You finished ' + L.ordinal(me + 1)}</div>
     <table class="list">${t.map((r, i) => `<tr class="${r.isPlayer ? 'me' : ''}"><td>${i + 1}</td><td>${esc(r.name)}</td><td>${r.pts}</td></tr>`).join('')}</table>
     ${S.awards && S.awards.length ? `<h3>Season awards</h3><div class="awards">${S.awards.map(a => `<div class="award${a.mine ? ' mine' : ''}"><div class="tiny muted">${esc(a.title)}</div><b>${esc(a.who)}</b><div class="tiny">${esc(a.why)}</div></div>`).join('')}</div>` : ''}
-    <p>Next season everyone is a year older, Rookies grow up, and your rivals get stronger.</p>
+    <p>Next season everyone is a year older, Rookies grow up, older rowers may retire, new graduates arrive, and your rivals get stronger.</p>
     <button class="primary" data-a="nextseason">Start season ${S.season + 1}</button></div>`
 }
 
@@ -338,6 +340,7 @@ document.addEventListener('click', e => {
       if (S) return ask('Start a new game? Your current season will be lost.', 'Start over', newGame)
       newGame(); break
     case 'tab': ui.tab = el.dataset.tab; ui.sel = null; break
+    case 'hideoff': ui.hideOff = true; break
     case 'tab-market': ui.tab = 'market'; break
     case 'scout': e.preventDefault(); ui.scout = el.dataset.short; save(); render(); if (ui.scout) setTimeout(() => $('#scout')?.scrollIntoView?.({ behavior: 'smooth' }), 0); return
     case 'dkind': ui.draftKind = el.dataset.k; break
@@ -358,7 +361,7 @@ document.addEventListener('click', e => {
     case 'sign': { const err = L.sign(S, id); toast(err || 'Signed ' + S.people[id].name); break }
     case 'release': { const p = S.people[id]; return ask(`Release ${p.name}? They go back on the market.`, 'Release', () => { const err = L.release(S, id); if (err) toast(err); save() }) }
     case 'continue': ui.results = null; ui.tab = 'boat'; break
-    case 'nextseason': L.newSeason(S); ui.tab = 'boat'; break
+    case 'nextseason': L.newSeason(S); ui.tab = 'boat'; ui.hideOff = false; break
     case 'none': return
   }
   save(); render()

@@ -107,3 +107,28 @@ test('every difficulty keeps rival crews under the cap', () => {
     }
   }
 })
+
+test('old rowers retire and every club still has a full, valid crew', () => {
+  const s = L.newGame(4)
+  const pool = s.draftPool.map(id => s.people[id])
+  L.toggleDraft(s, pool.find(p => p.kind === 'cox').id)
+  for (const p of pool.filter(p => p.kind === 'rower').sort((a, b) => a.salary - b.salary).slice(0, 9)) L.toggleDraft(s, p.id)
+  assert.ok(L.finishDraft(s))
+  let retiredSeen = 0
+  for (let season = 1; season <= 6; season++) {
+    for (let w = 0; w < 6; w++) {
+      const { cond, seed, boats } = L.prepareRace(s)
+      L.applyResults(s, runRace(boats, cond, seed))
+    }
+    L.newSeason(s)
+    retiredSeen += Object.values(s.people).filter(p => p.retired).length
+    for (const c of L.allClubs(s)) {
+      assert.ok(c.roster.length >= 8, c.name)
+      assert.equal(new Set(c.seats).size, 8, c.name)
+      for (const id of [...c.seats, c.cox]) { assert.ok(s.people[id], c.name); assert.ok(!s.people[id].retired, c.name) }
+      for (const id of c.seats) assert.ok(c.roster.includes(id), c.name)
+    }
+    for (const id of s.market) assert.ok(!s.people[id].retired)
+  }
+  assert.ok(retiredSeen > 0)
+})
