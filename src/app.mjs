@@ -214,7 +214,7 @@ function boatScreen() {
   const good = a.notes.filter(n => n.good), bad = a.notes.filter(n => !n.good)
   const off = S.week === 0 && S.season > 1 && S.retired && S.retired.length && !ui.hideOff
     ? `<div class="panel"><div class="bar"><h2 style="flex:1">Off-season news</h2><button class="small" data-a="hideoff">OK</button></div><ul class="notes">${S.retired.map(t => `<li>${esc(t)}</li>`).join('')}</ul></div>` : ''
-  return `${off}${offerPanel()}${requestPanel()}<div class="grid2"><div class="panel">
+  return `${off}${newsPanel()}${offerPanel()}${requestPanel()}<div class="grid2"><div class="panel">
       <div class="bar"><h2 style="flex:1">Your eight</h2><button class="small" data-a="suggest">Coach's lineup</button></div>
       <p class="tiny muted">Tap a rower, then tap another seat or a bench rower to swap them. Once you've picked someone, each seat shows how many seconds the swap would gain (green) or lose (red) in the forecast conditions. The lines between seats show crew chemistry.</p>
       <div class="slots tiny">Saved lineups: ${L.LINEUP_SLOTS.map(k => `<span class="slot"><b>${k}</b> <button class="small" data-a="lsave" data-k="${k}">Save</button>${S.lineups && S.lineups[k] ? `<button class="small" data-a="lload" data-k="${k}">Use</button>` : ''}</span>`).join('')}</div>
@@ -246,6 +246,20 @@ function boatScreen() {
     </div></div>`
 }
 
+// A short "what's new" note for saves started on an older version. New games skip it.
+const NEWS_VERSION = 43
+const NEWS = [
+  'Rival clubs sometimes bid for your rowers. Sell for club funds or say no.',
+  'After each race, talk to the crew: praise, demand more or keep it calm.',
+  'Tap a rower and every seat shows the seconds a swap would gain or lose.',
+  'Rowers make requests before a race: a seat by a friend, a rest week or a race.',
+  'Results show the winning margins, and close finishes get a photo.',
+  'Rowers who retire in your colours join the club legends on the League tab.',
+]
+function newsPanel() {
+  if ((S.seenNews || 0) >= NEWS_VERSION) return ''
+  return `<div class="panel"><div class="bar"><h2 style="flex:1">New since you last played</h2><button class="small" data-a="newsok">OK</button></div><ul class="notes tiny">${NEWS.map(n => `<li>${esc(n)}</li>`).join('')}</ul></div>`
+}
 function requestPanel() {
   const t = L.requestText(S)
   return t ? `<div class="panel request"><h3 style="margin-top:0">A request from the squad</h3><p class="tiny">${esc(t)}</p><p class="tiny muted">Meet it before the next race and they'll be pleased. Ignore it and their mood drops.</p></div>` : ''
@@ -590,7 +604,7 @@ document.addEventListener('click', e => {
   if (!el) return
   const a = el.dataset.a, id = +el.dataset.id
   switch (a) {
-    case 'start': S = L.newGame(Date.now() % 1e9, ($('#clubname').value || 'Your Club').trim(), (document.querySelector('[name=diff]:checked') || {}).value || 'normal'); ui.tab = 'boat'; break
+    case 'start': S = L.newGame(Date.now() % 1e9, ($('#clubname').value || 'Your Club').trim(), (document.querySelector('[name=diff]:checked') || {}).value || 'normal'); S.seenNews = NEWS_VERSION; ui.tab = 'boat'; break
     case 'replay': if (ui.replay) startRace(null, ui.replay); return
     case 'camp': S.camp = S.camp === el.dataset.k ? null : el.dataset.k; break
     case 'rename': { const n = ($('#rename').value || '').trim().slice(0, 30); if (!n) return toast('Give the club a name first.'); S.player.name = n; toast(`You're now ${n}.`); break }
@@ -599,6 +613,7 @@ document.addEventListener('click', e => {
       newGame(); break
     case 'tab': ui.tab = el.dataset.tab; ui.sel = null; break
     case 'hideoff': ui.hideOff = true; break
+    case 'newsok': S.seenNews = NEWS_VERSION; save(); break
     case 'tab-market': ui.tab = 'market'; break
     case 'scout': e.preventDefault(); ui.scout = el.dataset.short; save(); render(); if (ui.scout) setTimeout(() => $('#scout')?.scrollIntoView?.({ behavior: 'smooth' }), 0); return
     case 'dkind': ui.draftKind = el.dataset.k; break
