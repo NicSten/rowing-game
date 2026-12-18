@@ -408,6 +408,68 @@ export function weekly(state) {
   }
   refreshMarket(state)
   state.lastWeek = notes
+  rollOffer(state, r)
+}
+
+// ---- Transfer offers ----
+// Now and then a rival club bids for one of your rowers. Selling brings in club funds for
+// upgrades but weakens the boat; turning it down pleases loyal rowers and annoys ambitious ones.
+export const OFFER_CHANCE = 0.25
+const OFFER_AMBITIOUS = ['diva', 'hothead', 'engine', 'closer']
+const OFFER_LOYAL = ['captain', 'veteran', 'diesel']
+export const offerMood = p => OFFER_AMBITIOUS.includes(p.trait) ? -12 : OFFER_LOYAL.includes(p.trait) ? 8 : 3
+export function offerFee(p) { return Math.max(4000, Math.round((p.salary * 1.3 + (overall(p) - 55) * 400) / 500) * 500) }
+function rollOffer(state, r) {
+  const old = state.offer
+  if (old) {
+    const c = state.clubs.find(x => x.short === old.club)
+    if (state.player.roster.includes(old.id)) state.log.unshift(`${c ? c.name : 'A rival'} withdrew its offer for ${P(state, old.id).name}.`)
+    state.offer = null
+  }
+  if (state.week < 1 || state.week >= state.regattas.length || r() >= OFFER_CHANCE) return
+  const club = state.player
+  const pool = club.roster.map(id => P(state, id)).filter(p => p.kind === 'rower' && !p.injured).sort((a, b) => overall(b) - overall(a)).slice(0, 5)
+  if (!pool.length) return
+  const p = pick(r, pool)
+  const buyers = state.clubs.filter(c => {
+    const v = styleValue(c)
+    const worst = c.roster.map(id => P(state, id)).sort((a, b) => v(a) - v(b))[0]
+    return worst && payroll(state, c) - worst.salary + p.salary <= CAP && v(p) > v(worst)
+  })
+  if (!buyers.length) return
+  const c = pick(r, buyers)
+  state.offer = { club: c.short, id: p.id, fee: offerFee(p) }
+}
+export function answerOffer(state, accept) {
+  const o = state.offer
+  if (!o) return 'That offer has gone.'
+  state.offer = null
+  const club = state.player, p = P(state, o.id), c = state.clubs.find(x => x.short === o.club)
+  if (!c || !club.roster.includes(o.id)) return 'That offer has gone.'
+  const fn = p.name.split(' ')[0]
+  if (accept && club.roster.filter(id => P(state, id).kind === 'rower').length <= 8) { state.offer = o; return `You'd drop below 8 rowers. Sign a spare in the Market first, then sell ${fn}.` }
+  if (!accept) {
+    const d = offerMood(p)
+    p.morale = clamp(p.morale + d, 0, 100)
+    state.log.unshift(d < 0
+      ? `You turned down ${c.name}'s offer for ${p.name}. ${fn} wanted the move and is unhappy about it.`
+      : `You turned down ${c.name}'s offer for ${p.name}. ${fn} is glad to stay.`)
+    return null
+  }
+  // the rower joins the rival, which lets its weakest rower go to the market
+  const v = styleValue(c)
+  const worst = c.roster.map(id => P(state, id)).sort((a, b) => v(a) - v(b))[0]
+  c.roster = c.roster.filter(x => x !== worst.id).concat(p.id)
+  c.seats = c.seats.map(x => x === worst.id ? p.id : x)
+  state.market = state.market.filter(x => x !== p.id).concat(worst.id)
+  club.roster = club.roster.filter(x => x !== p.id)
+  const si = club.seats.indexOf(p.id)
+  if (si >= 0) club.seats[si] = club.roster.find(x => P(state, x).kind === 'rower' && !club.seats.includes(x))
+  delete club.training[p.id]
+  p.benched = 0; p.wantsOut = false; p.morale = 70
+  state.funds = (state.funds || 0) + o.fee
+  state.log.unshift(`Sold ${p.name} to ${c.name} for $${(o.fee / 1000).toFixed(1)}k. ${c.name} let ${worst.name} go.`)
+  return null
 }
 
 // Things the personalities get up to between regattas.
@@ -476,6 +538,7 @@ function aiShop(state, c, r) {
 export function newSeason(state) {
   state.season++
   state.week = 0
+  state.offer = null
   state.phase = 'week'
   const r = rnd(state)
   for (const p of Object.values(state.people)) {

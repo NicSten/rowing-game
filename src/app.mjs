@@ -192,7 +192,7 @@ function boatScreen() {
   const good = a.notes.filter(n => n.good), bad = a.notes.filter(n => !n.good)
   const off = S.week === 0 && S.season > 1 && S.retired && S.retired.length && !ui.hideOff
     ? `<div class="panel"><div class="bar"><h2 style="flex:1">Off-season news</h2><button class="small" data-a="hideoff">OK</button></div><ul class="notes">${S.retired.map(t => `<li>${esc(t)}</li>`).join('')}</ul></div>` : ''
-  return `${off}<div class="grid2"><div class="panel">
+  return `${off}${offerPanel()}<div class="grid2"><div class="panel">
       <div class="bar"><h2 style="flex:1">Your eight</h2><button class="small" data-a="suggest">Coach's lineup</button></div>
       <p class="tiny muted">Tap a rower, then tap another seat or a bench rower to swap them. The lines between seats show crew chemistry.</p>
       <div class="slots tiny">Saved lineups: ${L.LINEUP_SLOTS.map(k => `<span class="slot"><b>${k}</b> <button class="small" data-a="lsave" data-k="${k}">Save</button>${S.lineups && S.lineups[k] ? `<button class="small" data-a="lload" data-k="${k}">Use</button>` : ''}</span>`).join('')}</div>
@@ -224,6 +224,20 @@ function boatScreen() {
     </div></div>`
 }
 
+function offerPanel() {
+  const o = S.offer
+  if (!o || !S.people[o.id] || !S.player.roster.includes(o.id)) return ''
+  const p = S.people[o.id], c = S.clubs.find(x => x.short === o.club)
+  if (!c) return ''
+  const si = S.player.seats.indexOf(p.id)
+  const rowers = S.player.roster.filter(id => S.people[id].kind === 'rower').length
+  const mood = L.offerMood(p)
+  return `<div class="panel offer"><h2>Transfer offer</h2>
+    <p><span class="dot" style="background:${c.color}"></span><b>${esc(c.name)}</b> want to buy <b>${esc(p.name)}</b> (${esc(TRAITS[p.trait].name)}, ${si >= 0 ? 'seat ' + (si + 1) : 'bench'}) for <b>${money(o.fee)}</b>.</p>
+    <p class="tiny muted">The fee goes into club funds for boathouse upgrades (you have ${money(S.funds || 0)}), and ${esc(first(p))}'s ${money(p.salary)} salary comes off your cap. If you say no, ${esc(first(p))} ${mood < 0 ? 'will be unhappy, because they want the move' : 'will be glad to stay'}. The offer stands until your next race.</p>
+    ${rowers <= 8 ? `<p class="tiny bad">Selling would leave you with fewer than 8 rowers. Sign a spare in the Market first.</p>` : ''}
+    <div class="bar"><button class="small" data-a="offer-no">Turn it down</button><button class="small primary" data-a="offer-yes"${rowers <= 8 ? ' disabled' : ''}>Sell for ${money(o.fee)}</button></div></div>`
+}
 function squadScreen() {
   const club = S.player
   const rows = club.roster.map(id => S.people[id]).sort((a, b) => club.seats.indexOf(b.id) - club.seats.indexOf(a.id))
@@ -243,7 +257,7 @@ function squadScreen() {
     }).join('')}</table></div>
     ${S.events && S.events.length ? `<h3>In the boathouse</h3><ul class="notes tiny">${S.events.map(e => `<li class="${e.good ? 'good' : 'bad'}">${esc(e.text)}</li>`).join('')}</ul>` : ''}
     ${S.lastWeek && S.lastWeek.length ? `<h3>Last week</h3><ul class="notes tiny">${S.lastWeek.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
-  </div>${upgradesPanel()}`
+  </div>${offerPanel()}${upgradesPanel()}`
 }
 function upgradesPanel() {
   const funds = S.funds || 0
@@ -327,6 +341,7 @@ function helpScreen() {
   <p><b>Speed</b> comes from power for the boat's weight, technique, the stroke's rhythm, and how well the crew matches (similar technique and weight make a better "set"). Neighbours who race side by side again and again also gel a little (from 3 races together), so a settled lineup pays off. Mood and freshness scale everyone's power. Racing a rower whose freshness is below 40 can injure them: an injured rower rows at 85% and only heals while resting on the bench.</p>
   <p><b>Saved lineups</b>: on the Boat screen you can save up to three seat orders (A, B and C), say one for a headwind and one for flat water, and put any of them back in the boat with one tap.</p>
   <p><b>Friendly races</b>: on the League tab, copy your crew code and send it to a friend, or paste theirs to race your eight against theirs. Friendlies don't count and don't tire anyone.</p>
+  <p><b>Transfer offers</b>: now and then a rival club bids for one of your best rowers. Selling adds the fee to club funds and frees up cap room, but you lose the rower. Ambitious personalities (Prima Donna, Hothead, Big Engine, Closer) sulk if you say no; Captains, Veterans and Diesels are glad to stay. An offer lasts until your next race.</p>
   <p><b>Boathouse upgrades</b>: every regatta pays prize money into club funds. On the Squad tab you can spend it on a faster boat, a gym for better training, or a physio who prevents and heals injuries.</p>
   <p><b>Derby</b>: each season one rival club is your derby rival. Finishing ahead of them lifts the whole squad's mood, and finishing behind them dents it.</p>
   <p><b>Sponsor</b>: each season your sponsor sets one goal, shown on the Boat screen. Meet it and your salary cap grows next season; miss it and it shrinks a little.</p>
@@ -357,6 +372,7 @@ function resultsScreen() {
     <div class="result-place ${me < 3 ? 'good' : me > 4 ? 'bad' : ''}">${L.ordinal(me + 1)} place · +${r.results[me].points} pts</div>
     <p class="muted">${condText(r.cond)}${r.changed ? ' (the wind changed on race day)' : ''}${r.shift ? `, turning to ${CONDITIONS.wind[r.shift].toLowerCase()} partway through the race` : ''}${S.lastPrize ? ` · ${money(S.lastPrize)} prize money (club funds now ${money(S.funds)})` : ''}</p>
     ${ui.replay ? '<p><button class="small" data-a="replay">Watch the race again</button></p>' : ''}
+    ${S.offer && S.people[S.offer.id] ? `<p class="tiny derby">A rival club has made an offer for <b>${esc(S.people[S.offer.id].name)}</b>. See the Boat tab.</p>` : ''}
     ${S.lastStar ? `<p class="tiny">Rower of the race: <b>${esc(S.lastStar.name)}</b> in seat ${S.lastStar.seat}. Their mood is up.</p>` : ''}
     ${S.lastDerby ? `<div class="record ${S.lastDerby.won ? '' : 'miss'}">${S.lastDerby.won ? 'Derby won: you beat ' : 'Derby lost to '}${esc(S.lastDerby.name)}</div>` : ''}
     ${S.records && S.records.best && r.record ? `<div class="record">New club record: ${fmtTime(S.records.best.time)}</div>` : ''}
@@ -574,6 +590,12 @@ document.addEventListener('click', e => {
     }
     case 'sign': { const err = L.sign(S, id); toast(err || 'Signed ' + S.people[id].name); break }
     case 'release': { const p = S.people[id]; return ask(`Release ${p.name}? They go back on the market.`, 'Release', () => { const err = L.release(S, id); if (err) toast(err); save() }) }
+    case 'offer-no': { const err = L.answerOffer(S, false); toast(err || S.log[0]); break }
+    case 'offer-yes': {
+      const o = S.offer
+      if (!o) return toast('That offer has gone.')
+      return ask(`Sell ${S.people[o.id].name} for ${money(o.fee)}? They leave the club for good.`, 'Sell', () => { const err = L.answerOffer(S, true); toast(err || S.log[0]); save() })
+    }
     case 'continue': ui.results = null; ui.replay = null; ui.tab = 'boat'; break
     case 'nextseason': L.newSeason(S); ui.tab = 'boat'; ui.hideOff = false; break
     case 'upgrade': {

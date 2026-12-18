@@ -21,6 +21,7 @@ A rowing management game. Draft an eight (8 rowers and a cox) under a salary cap
 - **Rower of the race:** after every regatta one of your rowers gets the nod and a mood boost; the most-named is the season's Crew MVP.
 - **Pre-season camp:** between seasons pick an altitude camp, a technique camp or a team-building week.
 - **New contracts:** each season, happy rowers sign on for less (more so on Easy) and unhappy ones ask for 12% more.
+- **Transfer offers:** now and then a rival club bids for one of your best rowers. Sell for club funds and cap room, or turn it down: ambitious personalities sulk, loyal ones are glad to stay.
 - **Derby:** each season one rival is your derby rival; beating them lifts the squad's mood, losing dents it.
 - **Sponsor goals:** each season brings one goal (top 3, a regatta win, beat a named rival and so on). Meeting it raises your cap for next season.
 - **Friendly races:** the League tab shows your crew as a code. Send it to a friend; they paste it into their game to race your eight against theirs. Friendlies don't affect the league.

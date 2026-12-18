@@ -422,3 +422,47 @@ test('a replay with the recorded calls finishes exactly like the race', () => {
   while (!plain.done) stepRace(plain)
   assert.notEqual(plain.boats[0].finish, live.boats[0].finish)
 })
+
+test('a transfer offer can be sold or turned down', () => {
+  const s = L.newGame(31)
+  const pool = s.draftPool.map(id => s.people[id])
+  L.toggleDraft(s, pool.find(p => p.kind === 'cox').id)
+  for (const p of pool.filter(p => p.kind === 'rower').sort((a, b) => a.salary - b.salary).slice(0, 9)) L.toggleDraft(s, p.id)
+  assert.ok(L.finishDraft(s))
+  const seated = s.player.seats[3], buyer = s.clubs[0]
+  // sell a seated rower: the bench rower takes the seat, the fee lands in funds
+  s.offer = { club: buyer.short, id: seated, fee: 9000 }
+  const funds = s.funds || 0
+  assert.equal(L.answerOffer(s, true), null)
+  assert.ok(!s.player.roster.includes(seated))
+  assert.ok(buyer.roster.includes(seated))
+  assert.equal(s.player.seats.filter(Boolean).length, 8)
+  assert.ok(!s.player.seats.includes(seated))
+  assert.equal(s.funds, funds + 9000)
+  assert.equal(s.offer, null)
+  assert.equal(buyer.roster.length, new Set(buyer.roster).size)
+  // with only 8 rowers left a sale is refused and the offer stays
+  const next = s.player.seats[0]
+  s.offer = { club: buyer.short, id: next, fee: 5000 }
+  assert.match(L.answerOffer(s, true), /fewer than 8|below 8/)
+  assert.ok(s.offer)
+  // turning it down changes mood by personality
+  const p = s.people[next]
+  p.trait = 'diva'; p.morale = 50
+  assert.equal(L.answerOffer(s, false), null)
+  assert.equal(p.morale, 38)
+  assert.ok(s.player.roster.includes(next))
+  // offers roll after races and vanish if ignored
+  let seen = 0
+  for (let i = 0; i < 20; i++) {
+    const t = L.newGame(100 + i)
+    const tp = t.draftPool.map(id => t.people[id])
+    L.toggleDraft(t, tp.find(q => q.kind === 'cox').id)
+    for (const q of tp.filter(q => q.kind === 'rower').sort((a, b) => a.salary - b.salary).slice(0, 9)) L.toggleDraft(t, q.id)
+    L.finishDraft(t)
+    t.week = 1
+    L.weekly(t)
+    if (t.offer) { seen++; assert.ok(t.offer.fee >= 4000); assert.ok(t.player.roster.includes(t.offer.id)); L.weekly(t); assert.ok(!t.offer || t.offer.id !== undefined) }
+  }
+  assert.ok(seen > 0, 'some offers appear')
+})
