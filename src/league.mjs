@@ -613,7 +613,7 @@ export function applyCamp(state) {
   const r = rnd(state)
   for (const c of state.clubs) {
     const stat = r() < 0.5 ? 'endurance' : 'technique'
-    for (const id of c.roster) { const p = P(state, id); p[stat] = clamp(p[stat] + 2, 1, 99) }
+    for (const id of c.roster) { const p = P(state, id); p[stat] = clamp(p[stat] + 2, 1, 99); p.salary = salary(p) }
   }
   const k = state.camp
   state.camp = null
@@ -630,7 +630,8 @@ export function applyCamp(state) {
     for (let i = 0; i < 7; i++) { const key = pairKey(club.seats[i], club.seats[i + 1]); state.gel[key] = (state.gel[key] || 0) + 2 }
   }
   for (const p of club.roster.map(id => P(state, id))) p.salary = salary(p)
-  const line = `Pre-season: the squad went on a ${CAMPS[k].name.toLowerCase()}.`
+  const name = CAMPS[k].name.toLowerCase()
+  const line = `Pre-season: the squad went on ${/^[aeiou]/.test(name) ? 'an' : 'a'} ${name}.`
   state.retired = (state.retired || []).concat(line)
   state.log.unshift(line)
 }
