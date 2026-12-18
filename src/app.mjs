@@ -2,6 +2,7 @@ import { TRAITS, COX_TRAITS, SEAT_NAMES, overall } from './data.mjs'
 import { analyze, predict, PLANS, CONDITIONS, createRace, fmtTime } from './sim.mjs'
 import * as L from './league.mjs'
 import { Commentator } from './commentary.mjs'
+import { Sound } from './sound.mjs'
 import { RaceView } from './race-view.mjs'
 
 const KEY = 'swing-league-save-v1'
@@ -283,6 +284,7 @@ function seasonEnd() {
 }
 
 // ---------- race ----------
+const sound = new Sound()
 function startRace() {
   const probs = L.lineupProblems(S, S.player)
   if (probs.length) return toast(probs[0])
@@ -296,7 +298,7 @@ function startRace() {
     <div class="race-wrap"><canvas id="race"></canvas>
     <div class="race-ctl"><button class="p10" id="p10">Power 10</button><span id="p10n"></span>
     <span class="tiny">Pace</span>${[['Ease', 0.96], ['Steady', 1], ['Push', 1.04]].map(([n, v]) => `<button class="small" data-pace="${v}">${n}</button>`).join('')}<div class="spacer"></div>
-    <span class="tiny">Speed</span>${[2, 6, 15, 40].map(x => `<button class="small" data-spd="${x}">${x}×</button>`).join('')}<button class="small" id="skip">Skip to finish</button></div>
+    <span class="tiny">Speed</span>${[2, 6, 15, 40].map(x => `<button class="small" data-spd="${x}">${x}×</button>`).join('')}<button class="small" id="skip">Skip to finish</button><button class="small" id="snd" aria-pressed="${sound.on}">${sound.on ? 'Sound on' : 'Sound off'}</button></div>
     <ul class="ticker" id="ticker"></ul></div>`
   const com = new Commentator(race, playerIdx, reg.name)
   let shown = -1
@@ -305,8 +307,18 @@ function startRace() {
     shown = com.n
     $('#ticker').innerHTML = com.lines.slice(-4).reverse().map((l, i) => `<li class="${l.kind}${i ? ' old' : ''}">${esc(l.text)}</li>`).join('')
   }
+  let lastCatch = 0, finished = false
+  sound.wake()
   const view = new RaceView($('#race'), race, playerIdx, {
-    onTick: stepped => { if (stepped) com.tick(); else showTicker() },
+    onTick: stepped => {
+      if (!stepped) return showTicker()
+      com.tick()
+      const me = race.boats[playerIdx]
+      // a soft splash on each of your crew's catches, only at watchable speeds
+      const k = Math.floor(me.oar / (Math.PI * 2))
+      if (k !== lastCatch) { lastCatch = k; if (view.speed <= 6 && !me.finish && !view.ended) sound.splash() }
+      if (me.finish && !finished) { finished = true; sound.finish(race.boats.every(b => b === me || !b.finish || b.finish >= me.finish)) }
+    },
     onEnd: () => {
       L.applyResults(S, race)
       ui.results = { ...S.regattas[S.week - 1], cond, changed: reg.changed, story: com.lines.map(l => ({ text: l.text, kind: l.kind })) }
@@ -316,7 +328,8 @@ function startRace() {
   })
   const p10n = () => $('#p10n').textContent = `${race.boats[playerIdx].p10Left} left`
   p10n()
-  $('#p10').onclick = () => { if (view.power10()) toast('Power 10!'); p10n() }
+  $('#p10').onclick = () => { if (view.power10()) { toast('Power 10!'); sound.power10() } p10n() }
+  $('#snd').onclick = () => { const on = sound.toggle(); $('#snd').textContent = on ? 'Sound on' : 'Sound off'; $('#snd').setAttribute('aria-pressed', on) }
   const spd = x => { view.speed = x; document.querySelectorAll('[data-spd]').forEach(b => b.classList.toggle('on', +b.dataset.spd === x)) }
   document.querySelectorAll('[data-spd]').forEach(b => b.onclick = () => spd(+b.dataset.spd))
   $('#skip').onclick = () => view.skip()
@@ -325,6 +338,7 @@ function startRace() {
   pace(1)
   spd(6)
   view.start()
+  sound.horn()
 }
 
 function newGame() { S = null; ui.results = null; ui.race = false; try { localStorage.removeItem(KEY) } catch { } }
