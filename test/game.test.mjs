@@ -606,3 +606,18 @@ test('quick pick fits the cap and beats a squad of the cheapest rowers', () => {
     assert.ok(L.finishDraft(s))
   }
 })
+
+test('commentary calls out beating or missing the tipped place', async () => {
+  const { Commentator } = await import('../src/commentary.mjs')
+  const s = L.newGame(4)
+  L.quickDraft(s); assert.ok(L.finishDraft(s))
+  const { cond, seed, boats } = L.prepareRace(s)
+  const race = createRace(boats, cond, seed)
+  const pi = boats.findIndex(b => b.isPlayer)
+  const lo = new Commentator(race, pi, 'Test Regatta', 8), hi = new Commentator(race, pi, 'Test Regatta', 1)
+  while (race.boats.some(b => !b.finish)) { stepRace(race, 0.25); lo.tick(); hi.tick() }
+  const place = race.boats.slice().sort((a, b) => a.finish - b.finish).findIndex(b => b.boat.isPlayer) + 1
+  const has = (c, re) => c.lines.some(l => re.test(l.text))
+  assert.equal(has(lo, /beaten it by/), place <= 6)
+  assert.equal(has(hi, /got away/), place >= 3)
+})

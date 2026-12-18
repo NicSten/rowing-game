@@ -556,7 +556,7 @@ function startRace(friendly, replay) {
     <span class="tiny">Pace</span>${[['Ease', 0.96], ['Steady', 1], ['Push', 1.04]].map(([n, v]) => `<button class="small" data-pace="${v}">${n}</button>`).join('')}`}<div class="spacer"></div>
     <span class="tiny">Speed</span>${[2, 6, 15, 40].map(x => `<button class="small" data-spd="${x}">${x}×</button>`).join('')}<button class="small" id="skip">Skip to finish</button><button class="small" id="snd" aria-pressed="${sound.on}">${sound.on ? 'Sound on' : 'Sound off'}</button><span class="tiny muted keys">Keys: Space for Power 10, 1 2 3 for pace</span></div>
     <ul class="ticker" id="ticker"></ul></div>`
-  const com = new Commentator(race, playerIdx, reg.name)
+  const com = new Commentator(race, playerIdx, reg.name, replay || friendly ? null : S.tipped)
   let shown = -1
   const showTicker = () => {
     if (com.n === shown) return

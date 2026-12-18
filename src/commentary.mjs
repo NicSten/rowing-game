@@ -10,8 +10,8 @@ const WIND_LINES = {
 const say = (r, lines) => lines[Math.floor(r * lines.length) % lines.length]
 
 export class Commentator {
-  constructor(race, playerIdx, regattaName) {
-    this.race = race; this.pi = playerIdx; this.name = regattaName
+  constructor(race, playerIdx, regattaName, tip = null) {
+    this.race = race; this.pi = playerIdx; this.name = regattaName; this.tip = tip
     this.lines = []; this.marks = new Set(); this.leader = null; this.seen = race.boats.map(() => 0)
     this.finished = new Set(); this.lowEnergy = false; this.n = 0
     this.add(race.head ? `The ${regattaName} is a head race: crews start 10 seconds apart and race the clock.` : `And they're away at the ${regattaName}!`)
@@ -90,6 +90,12 @@ export class Commentator {
       if (this.finished.size === 2 && B[i].finish - B[o[0]].finish < 0.6) this.add(`Photo finish! ${this.nm(o[0])} take it by ${(B[i].finish - B[o[0]].finish).toFixed(2)} seconds.`)
       if (this.finished.size === 1) this.add(i === this.pi ? `You win the ${this.name} in ${fmtTime(B[i].finish)}!` : `${this.nm(i)} win in ${fmtTime(B[i].finish)}.`, i === this.pi ? 'good' : '')
       else if (i === this.pi) this.add(`You cross the line ${ord(this.finished.size)} in ${fmtTime(B[i].finish)}.`, this.finished.size <= 3 ? 'good' : '')
+      // against the form book
+      if (i === this.pi && this.tip) {
+        const d = this.tip - this.finished.size
+        if (d >= 2) this.add(`Tipped ${ord(this.tip)} on paper, and they've beaten it by ${d} places!`, 'good')
+        else if (d <= -2) this.add(`They came here tipped ${ord(this.tip)}. That one got away.`, 'bad')
+      }
       // a blanket finish with the crew either side of you (the race for the win has its own line)
       const prev = o[k - 1]
       if (k > 1 && B[i].finish - B[prev].finish < 0.15) {
