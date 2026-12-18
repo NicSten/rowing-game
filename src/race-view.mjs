@@ -1,5 +1,5 @@
 // Top-down animated race. Reads the sim state, never changes physics.
-import { stepRace, callPower10, COURSE, fmtTime } from './sim.mjs'
+import { stepRace, callPower10, COURSE, fmtTime, standing, adjDist, HEAD_SPEED } from './sim.mjs'
 
 const HULL = 17.5 // metres
 
@@ -89,7 +89,13 @@ export class RaceView {
       ctx.fillText(m === COURSE ? 'FINISH' : m === 0 ? 'START' : m + ' m', x, top - 3)
     }
     // boats
-    race.boats.forEach((s, i) => this.boat(s, top + i * laneH + laneH / 2, X, ppm))
+    // In a head race, once you're under way, rivals are drawn where they are on the clock
+    // relative to you (shifted by their start gap), so you can race them like ghosts.
+    const onClock = race.head && race.t >= me.start
+    race.boats.forEach((s, i) => {
+      const d = onClock && s !== me && race.t >= s.start ? s.dist + (s.start - me.start) * HEAD_SPEED : s.dist
+      this.boat(d === s.dist ? s : { ...s, dist: d }, top + i * laneH + laneH / 2, X, ppm)
+    })
     // lane labels
     ctx.textAlign = 'left'
     race.boats.forEach((s, i) => {
@@ -102,6 +108,9 @@ export class RaceView {
         const place = race.boats.filter(o => o.finish && o.finish < s.finish).length + 1
         ctx.fillStyle = place === 1 ? '#ffd23f' : '#fff'; ctx.textAlign = 'right'
         ctx.fillText(place + '. ' + fmtTime(s.finish), W - 6, y + 4); ctx.textAlign = 'left'
+      } else if (race.t < s.start) {
+        ctx.fillStyle = '#cfe0f2'; ctx.textAlign = 'right'
+        ctx.fillText('Starts in ' + Math.ceil(s.start - race.t) + 's', W - 6, y + 4); ctx.textAlign = 'left'
       }
     })
     this.strip()
@@ -167,18 +176,19 @@ export class RaceView {
     })
     ctx.fillStyle = '#fff'; ctx.strokeStyle = '#ff7a1a'; ctx.lineWidth = 3
     ctx.beginPath(); ctx.arc(x0 + (x1 - x0) * Math.min(1, me.dist / COURSE), 19, 7, 0, 7); ctx.fill(); ctx.stroke()
-    const order = race.boats.slice().sort((a, b) => (a.finish ?? 1e9) - (b.finish ?? 1e9) || b.dist - a.dist)
+    const order = standing(race).map(i => race.boats[i])
     const place = order.indexOf(me) + 1
     const lead = order[0]
     ctx.font = 'bold 14px system-ui'; ctx.fillStyle = '#fff'; ctx.textAlign = 'left'
-    ctx.fillText(fmtTime(me.finish ?? race.t), 10, 17)
+    const waiting = race.t < me.start
+    ctx.fillText(waiting ? 'Start in ' + Math.ceil(me.start - race.t) + 's' : fmtTime(me.finish ?? race.t - me.start), 10, 17)
     ctx.font = '12px system-ui'; ctx.fillStyle = '#cfe0f2'
     ctx.fillText(me.finish ? 'Finished' : Math.max(0, Math.round(COURSE - me.dist)) + ' m to go', 10, 32)
     ctx.textAlign = 'right'; ctx.font = 'bold 14px system-ui'; ctx.fillStyle = place === 1 ? '#ffd23f' : '#fff'
-    ctx.fillText(place + ' of ' + race.boats.length, W - 10, 17)
+    ctx.fillText(waiting ? '' : place + ' of ' + race.boats.length, W - 10, 17)
     ctx.font = '12px system-ui'; ctx.fillStyle = '#cfe0f2'
-    const gap = lead === me ? (order[1] ? me.dist - order[1].dist : 0) : lead.dist - me.dist
-    ctx.fillText(lead === me ? 'Leading by ' + gap.toFixed(1) + ' m' : gap.toFixed(1) + ' m down', W - 10, 32)
+    const gap = lead === me ? (order[1] ? adjDist(me) - adjDist(order[1]) : 0) : adjDist(lead) - adjDist(me)
+    ctx.fillText(waiting ? 'Waiting to start' : race.head ? (lead === me ? 'Fastest on the clock' : (gap / 5.6).toFixed(1) + ' s off the pace') : lead === me ? 'Leading by ' + gap.toFixed(1) + ' m' : gap.toFixed(1) + ' m down', W - 10, 32)
     // crew energy
     const en = me.energy.reduce((a, b) => a + b, 0) / me.energy.length
     ctx.textAlign = 'left'; ctx.fillStyle = '#cfe0f2'; ctx.font = '11px system-ui'; ctx.fillText('Energy', 10, 47)

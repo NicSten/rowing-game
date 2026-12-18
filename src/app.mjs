@@ -159,7 +159,8 @@ function boatScreen() {
     </div>
     <div>
       <div class="panel"><h2>${esc(reg.name)}</h2>
-        <div class="tiny muted">Race ${S.week + 1} of ${S.regattas.length} · ${prestigeText(reg.prestige)}${reg.name === 'League Championship' ? ' · double points' : ''}</div>
+        <div class="tiny muted">Race ${S.week + 1} of ${S.regattas.length} · ${prestigeText(reg.prestige)}${reg.name === 'League Championship' ? ' · double points' : ''}${L.isHead(reg) ? ' · head race' : ''}</div>
+        ${L.isHead(reg) ? '<p class="tiny">Head race: crews set off one at a time, 10 seconds apart, and race the clock. The quickest-looking crews start first.</p>' : ''}
         <div class="forecast"><span class="pill">Forecast: ${CONDITIONS.wind[reg.cond.wind]}</span><span class="pill">${CONDITIONS.water[reg.cond.water]}</span></div>
         <p class="tiny muted">Forecasts are usually right. The wind can change on race day.</p>
         <h3>Race plan</h3>
@@ -251,6 +252,7 @@ function helpScreen() {
   <p><b>Speed</b> comes from power for the boat's weight, technique, the stroke's rhythm, and how well the crew matches (similar technique and weight make a better "set"). Mood and freshness scale everyone's power.</p>
   <p><b>Chemistry.</b> Neighbours affect each other. A Joker gets on with anyone, a Veteran calms a Rookie, two Hotheads argue, and very different weights or styles side by side cost speed. The crew report shows every effect live as you shuffle seats.</p>
   <p><b>Race day.</b> Pick a race plan. During the race you can call up to two <b>Power 10s</b> for a short surge, and set the pace: <b>Ease</b> saves energy, <b>Push</b> goes faster but burns it. Every crew burns energy, and an empty crew fades badly at the end. Watch the energy bar.</p>
+  <p><b>Head races.</b> The Spring Head is a time trial: crews set off 10 seconds apart and race the clock. Once you're under way, rival boats are drawn where they'd be on the clock beside you.</p>
   <p><b>Friends and rivals.</b> Some rowers know each other. Old friends side by side row better together; bitter rivals next to each other cost speed. It's shown on their cards.</p>
   <p><b>Between races.</b> Set training, rest tired rowers, and use the market. Prima Donnas sulk if they're not at stroke. Wind and water change who's good on the day.</p>
   <h3>Personalities</h3><div class="traitgrid">${Object.values(TRAITS).map(t => `<div><div class="trait"><b style="background:${t.color}">${t.tag}</b>${t.name}</div><div class="pk p">+ ${t.perk}</div><div class="pk q">− ${t.quirk}</div></div>`).join('')}</div>
@@ -288,13 +290,13 @@ const sound = new Sound()
 function startRace() {
   const probs = L.lineupProblems(S, S.player)
   if (probs.length) return toast(probs[0])
-  const { cond, seed, boats } = L.prepareRace(S)
-  const race = createRace(boats, cond, seed)
+  const { cond, seed, boats, starts } = L.prepareRace(S)
+  const race = createRace(boats, cond, seed, { starts })
   const playerIdx = boats.findIndex(b => b.isPlayer)
   const reg = S.regattas[S.week]
   ui.race = true
   header()
-  $('#app').innerHTML = `<div class="panel" style="padding:10px 14px"><b>${esc(reg.name)}</b> · ${condText(cond)}${reg.changed ? ' <span class="bad">(wind changed!)</span>' : ''} · ${PLANS[S.player.plan].name}</div>
+  $('#app').innerHTML = `<div class="panel" style="padding:10px 14px"><b>${esc(reg.name)}</b>${starts ? ' · head race, against the clock' : ''} · ${condText(cond)}${reg.changed ? ' <span class="bad">(wind changed!)</span>' : ''} · ${PLANS[S.player.plan].name}</div>
     <div class="race-wrap"><canvas id="race"></canvas>
     <div class="race-ctl"><button class="p10" id="p10">Power 10</button><span id="p10n"></span>
     <span class="tiny">Pace</span>${[['Ease', 0.96], ['Steady', 1], ['Push', 1.04]].map(([n, v]) => `<button class="small" data-pace="${v}">${n}</button>`).join('')}<div class="spacer"></div>

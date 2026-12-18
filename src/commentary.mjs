@@ -1,5 +1,5 @@
 // Race commentary: watches the race state and produces short lines as it unfolds.
-import { COURSE, fmtTime } from './sim.mjs'
+import { COURSE, fmtTime, standing, adjDist, HEAD_SPEED } from './sim.mjs'
 
 const say = (r, lines) => lines[Math.floor(r * lines.length) % lines.length]
 
@@ -8,11 +8,29 @@ export class Commentator {
     this.race = race; this.pi = playerIdx; this.name = regattaName
     this.lines = []; this.marks = new Set(); this.leader = null; this.seen = race.boats.map(() => 0)
     this.finished = new Set(); this.lowEnergy = false; this.n = 0
-    this.add(`And they're away at the ${regattaName}!`)
+    this.add(race.head ? `The ${regattaName} is a head race: crews start 10 seconds apart and race the clock.` : `And they're away at the ${regattaName}!`)
   }
   add(text, kind = '') { this.lines.push({ text, kind, t: this.race.t }); this.n++ }
   nm(i) { return i === this.pi ? this.race.boats[i].boat.name : this.race.boats[i].boat.name }
-  order() { return this.race.boats.map((s, i) => i).sort((a, b) => (this.race.boats[a].finish ?? 1e9) - (this.race.boats[b].finish ?? 1e9) || this.race.boats[b].dist - this.race.boats[a].dist) }
+  order() { return standing(this.race) }
+  gapText(m) { return this.race.head ? `${(m / HEAD_SPEED).toFixed(1)} s` : `${m.toFixed(1)} m` }
+  headFinishes() {
+    const B = this.race.boats
+    B.forEach((s, i) => {
+      if (!s.finish || this.finished.has(i)) return
+      this.finished.add(i)
+      const best = Math.min(...[...this.finished].map(j => B[j].finish))
+      if (i === this.pi) {
+        const pl = [...this.finished].filter(j => B[j].finish < s.finish).length + 1
+        this.add(`You stop the clock at ${fmtTime(s.finish)}, ${pl === 1 ? 'fastest so far' : ord(pl) + ' so far'}.`, pl <= 3 ? 'good' : '')
+      } else if (s.finish === best) this.add(`${this.nm(i)} set the fastest time: ${fmtTime(s.finish)}.`)
+    })
+    if (this.race.done && !this.marks.has('won')) {
+      this.marks.add('won')
+      const w = this.order()[0]
+      this.add(w === this.pi ? `Nobody beats your time. You win the ${this.name}!` : `${this.nm(w)} win the ${this.name} in ${fmtTime(B[w].finish)}.`, w === this.pi ? 'good' : '')
+    }
+  }
   tick() {
     const race = this.race, B = race.boats, o = this.order(), lead = o[0], me = B[this.pi]
     const myPlace = o.indexOf(this.pi) + 1
@@ -29,14 +47,14 @@ export class Commentator {
         else if (e.text.startsWith('Captain')) this.add(i === this.pi ? 'Your captain rallies the crew at halfway.' : `${this.nm(i)}'s captain is roaring at them.`, i === this.pi ? 'good' : '')
       }
     })
-    if (race.t > 4 && this.leader === null) { this.leader = lead; this.add(say(x, [`${this.nm(lead)} have the quickest start.`, `${this.nm(lead)} jump out to an early lead.`])) }
+    if (race.t > 4 + (race.head ? 70 : 0) && this.leader === null) { this.leader = lead; this.add(say(x, [`${this.nm(lead)} have the quickest start.`, `${this.nm(lead)} jump out to an early lead.`])) }
     // distance marks
     for (const m of [500, 1000, 1500]) {
       if (this.marks.has(m) || B[lead].dist < m) continue
       this.marks.add(m)
-      const gap = B[lead].dist - (B[o[1]].dist)
-      const mine = myPlace === 1 ? `You lead by ${gap.toFixed(1)} m.` : `You're ${ord(myPlace)}, ${(B[lead].dist - me.dist).toFixed(1)} m down.`
-      this.add(`${m} m: ${this.nm(lead)} lead${m === 1000 ? ' at halfway' : ''}. ${mine}`, myPlace <= 3 ? 'good' : myPlace >= 6 ? 'bad' : '')
+      const gap = adjDist(B[lead]) - adjDist(B[o[1]])
+      const mine = myPlace === 1 ? `You lead by ${this.gapText(gap)}.` : `You're ${ord(myPlace)}, ${this.gapText(adjDist(B[lead]) - adjDist(me))} down.`
+      this.add(`${m} m: ${this.nm(lead)} lead${this.race.head ? ' on the clock' : ''}${m === 1000 ? ' at halfway' : ''}. ${mine}`, myPlace <= 3 ? 'good' : myPlace >= 6 ? 'bad' : '')
     }
     if (!this.marks.has(1750) && B[lead].dist >= 1750) { this.marks.add(1750); this.add(say(x, ['Into the last 250 and the rate is coming up!', 'Here comes the sprint!'])) }
     // lead changes (not too chatty)
@@ -48,16 +66,17 @@ export class Commentator {
     // a close fight for your place in the last 400 m
     if (!me.finish && me.dist > COURSE - 400 && myPlace > 1 && !this.marks.has('chase')) {
       const ahead = B[o[myPlace - 2]]
-      if (!ahead.finish && ahead.dist - me.dist < 2.5) { this.marks.add('chase'); this.add(`You're closing on ${ahead.boat.name}. Less than a length in it!`, 'good') }
+      if (!this.race.head && !ahead.finish && ahead.dist - me.dist < 2.5) { this.marks.add('chase'); this.add(`You're closing on ${ahead.boat.name}. Less than a length in it!`, 'good') }
     }
     if (!me.finish && me.dist > COURSE - 400 && myPlace < B.length && !this.marks.has('held')) {
       const behind = B[o[myPlace]]
-      if (behind.dist > me.dist - 2.5 && !this.marks.has('chase')) { this.marks.add('held'); this.add(`${behind.boat.name} are right on your stern!`, 'bad') }
+      if (!this.race.head && behind.dist > me.dist - 2.5 && !this.marks.has('chase')) { this.marks.add('held'); this.add(`${behind.boat.name} are right on your stern!`, 'bad') }
     }
     // energy
     const en = me.energy.reduce((a, b) => a + b, 0) / 8
     if (!this.lowEnergy && !me.finish && en < 28 && me.dist < COURSE - 150) { this.lowEnergy = true; this.add('Your crew are running out of energy. Ease off or they will fade.', 'bad') }
     // finishes
+    if (race.head) return this.headFinishes()
     o.forEach((i, k) => {
       if (!B[i].finish || this.finished.has(i)) return
       this.finished.add(i)

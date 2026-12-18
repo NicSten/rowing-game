@@ -132,3 +132,11 @@ test('old rowers retire and every club still has a full, valid crew', () => {
   }
   assert.ok(retiredSeen > 0)
 })
+
+test('head race times are measured from each crew\'s own start', () => {
+  const boats = [{ ...crew(1), isPlayer: true }, { ...crew(1), isPlayer: true }]
+  const plain = runRace(boats, calm, 3, { noise: false })
+  const head = runRace(boats, calm, 3, { noise: false, starts: [0, 40] })
+  assert.ok(Math.abs(head.boats[1].finish - plain.boats[1].finish) < 0.5)
+  assert.ok(head.t > plain.t + 30)
+})

@@ -105,11 +105,11 @@ export function analyze(boat, cond) {
 
 function phaseOf(d) { return d < 300 ? 0 : d < 1500 ? 1 : 2 }
 
-export function createRace(boats, cond, seed, { noise = true } = {}) {
+export function createRace(boats, cond, seed, { noise = true, starts = null } = {}) {
   const r = rng(seed)
   return {
-    t: 0, cond, r, noise, done: false,
-    boats: boats.map(b => {
+    t: 0, cond, r, noise, done: false, head: !!starts,
+    boats: boats.map((b, bi) => {
       const a = analyze(b, cond)
       const p10 = b.cox.trait === 'steady' ? 1 : 2
       const day = noise ? 1 + (r() + r() + r() - 1.5) * 0.02 : 1
@@ -119,7 +119,7 @@ export function createRace(boats, cond, seed, { noise = true } = {}) {
         energy: b.rowers.map(p => 55 + 0.45 * (p.fresh ?? 100)),
         form: b.rowers.map(p => (!noise || p.trait === 'veteran') ? 1 : 0.96 + r() * 0.08),
         p10Left: p10, p10: 0, pace: 1, wobble: 0, comeback: false, aiCalls,
-        finish: null, splits: {}, day,
+        finish: null, splits: {}, day, start: starts ? starts[bi] : 0,
         events: day > 1.012 ? [{ t: 0, text: 'Feeling sharp today' }] : day < 0.988 ? [{ t: 0, text: 'Heavy legs today' }] : [],
       }
     }),
@@ -128,7 +128,7 @@ export function createRace(boats, cond, seed, { noise = true } = {}) {
 
 export function callPower10(race, idx) {
   const s = race.boats[idx]
-  if (!s || s.p10Left <= 0 || s.p10 > 0 || s.finish) return false
+  if (!s || s.p10Left <= 0 || s.p10 > 0 || s.finish || race.t < s.start) return false
   s.p10Left--; s.p10 = 10
   s.events.push({ t: race.t, text: 'Power 10!' })
   return true
@@ -139,6 +139,8 @@ export function stepRace(race, dt = 0.25) {
   const leader = Math.max(...race.boats.map(s => s.dist))
   for (let bi = 0; bi < race.boats.length; bi++) {
     const s = race.boats[bi]
+    if (race.t < s.start) continue
+    const el = race.t - s.start
     if (s.finish) { s.speed *= 1 - 0.12 * dt; s.dist += s.speed * dt; s.oar += dt * 1.5; continue }
     const { boat, a } = s
     const R = boat.rowers, coxT = a.coxT
@@ -194,14 +196,21 @@ export function stepRace(race, dt = 0.25) {
     s.dist += s.speed * dt
     s.rate = 30 + (planM * (p10On ? callBoost : 1) - 1) * 45 + 4 * Math.min(1, s.speed / 5)
     s.oar += dt * s.rate / 60 * Math.PI * 2
-    for (const m of [500, 1000, 1500]) if (prev < m && s.dist >= m) s.splits[m] = race.t + dt * (m - prev) / (s.dist - prev)
-    if (prev < 1000 && s.dist >= 1000 && a.caps > 0 && leader > s.dist + 0.5) { s.comeback = true; s.events.push({ t: race.t, text: 'Captain rallies the crew' }) }
-    if (s.dist >= COURSE) s.finish = race.t + dt * (COURSE - prev) / (s.dist - prev)
+    for (const m of [500, 1000, 1500]) if (prev < m && s.dist >= m) s.splits[m] = el + dt * (m - prev) / (s.dist - prev)
+    const behind = race.head ? race.boats.some(o => o !== s && o.splits[1000] != null && o.splits[1000] < el) : leader > s.dist + 0.5
+    if (prev < 1000 && s.dist >= 1000 && a.caps > 0 && behind) { s.comeback = true; s.events.push({ t: race.t, text: 'Captain rallies the crew' }) }
+    if (s.dist >= COURSE) s.finish = el + dt * (COURSE - prev) / (s.dist - prev)
   }
   race.t += dt
   race.done = race.boats.every(s => s.finish)
   return race
 }
+
+// Live order. In a head race crews start apart, so a later starter at the same spot is ahead on time.
+export const HEAD_SPEED = 5.6
+export const adjDist = s => s.dist + s.start * HEAD_SPEED
+export const standing = race => race.boats.map((s, i) => i)
+  .sort((a, b) => (race.boats[a].finish ?? 1e9) - (race.boats[b].finish ?? 1e9) || adjDist(race.boats[b]) - adjDist(race.boats[a]))
 
 export function runRace(boats, cond, seed, opts) {
   const race = createRace(boats, cond, seed, opts)

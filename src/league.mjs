@@ -246,8 +246,17 @@ export function prepareRace(state) {
     optimizeSeats(state, c, cond, Math.round((25 + c.level * 10) * diff(state).iters))
     c.plan = pick(r, Object.keys(PLANS))
   }
-  return { cond, seed: Math.floor(r() * 1e9), boats: allClubs(state).map(c => boatOf(state, c)) }
+  const boats = allClubs(state).map(c => boatOf(state, c))
+  let starts = null
+  if (isHead(reg)) {
+    // head races start the quickest-looking crews first, 10 seconds apart
+    const order = boats.map((b, i) => ({ i, t: predict(b, cond) })).sort((x, y) => x.t - y.t)
+    starts = []
+    order.forEach((o, slot) => { starts[o.i] = slot * 10 })
+  }
+  return { cond, seed: Math.floor(r() * 1e9), boats, starts }
 }
+export const isHead = reg => /Head$/.test(reg.name)
 
 export function applyResults(state, race) {
   const reg = state.regattas[state.week]
