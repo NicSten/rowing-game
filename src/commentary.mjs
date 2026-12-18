@@ -45,6 +45,15 @@ export class Commentator {
       this.add(lead === this.pi ? 'You take the lead!' : this.leader === this.pi ? `${this.nm(lead)} go past you into the lead.` : `${this.nm(lead)} move into the lead.`, lead === this.pi ? 'good' : this.leader === this.pi ? 'bad' : '')
       this.leader = lead
     }
+    // a close fight for your place in the last 400 m
+    if (!me.finish && me.dist > COURSE - 400 && myPlace > 1 && !this.marks.has('chase')) {
+      const ahead = B[o[myPlace - 2]]
+      if (!ahead.finish && ahead.dist - me.dist < 2.5) { this.marks.add('chase'); this.add(`You're closing on ${ahead.boat.name}. Less than a length in it!`, 'good') }
+    }
+    if (!me.finish && me.dist > COURSE - 400 && myPlace < B.length && !this.marks.has('held')) {
+      const behind = B[o[myPlace]]
+      if (behind.dist > me.dist - 2.5 && !this.marks.has('chase')) { this.marks.add('held'); this.add(`${behind.boat.name} are right on your stern!`, 'bad') }
+    }
     // energy
     const en = me.energy.reduce((a, b) => a + b, 0) / 8
     if (!this.lowEnergy && !me.finish && en < 28 && me.dist < COURSE - 150) { this.lowEnergy = true; this.add('Your crew are running out of energy. Ease off or they will fade.', 'bad') }
@@ -52,6 +61,7 @@ export class Commentator {
     o.forEach((i, k) => {
       if (!B[i].finish || this.finished.has(i)) return
       this.finished.add(i)
+      if (this.finished.size === 2 && B[i].finish - B[o[0]].finish < 0.6) this.add(`Photo finish! ${this.nm(o[0])} take it by ${(B[i].finish - B[o[0]].finish).toFixed(2)} seconds.`)
       if (this.finished.size === 1) this.add(i === this.pi ? `You win the ${this.name} in ${fmtTime(B[i].finish)}!` : `${this.nm(i)} win in ${fmtTime(B[i].finish)}.`, i === this.pi ? 'good' : '')
       else if (i === this.pi) this.add(`You cross the line ${ord(this.finished.size)} in ${fmtTime(B[i].finish)}.`, this.finished.size <= 3 ? 'good' : '')
     })

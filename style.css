@@ -3,7 +3,8 @@
   --good: #1f8a4c; --bad: #c4392f; --accent: #ff7a1a; --blue: #1565c0;
   font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink);
 }
-* { box-sizing: border-box }
+* { box-sizing: border-box; min-width: 0 }
+html { overflow-x: clip }
 body { margin: 0; background: var(--bg); min-height: 100vh }
 button, select, input { font: inherit }
 button { cursor: pointer; border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: .45em .9em; color: var(--ink) }
@@ -16,7 +17,7 @@ h1, h2, h3 { margin: .3em 0 }
 h2 { font-size: 20px } h3 { font-size: 16px }
 .loading { padding: 2em; text-align: center }
 
-header { background: var(--navy); color: #fff; padding: 10px 16px calc(0px); position: sticky; top: 0; z-index: 5 }
+header { background: var(--navy); color: #fff; padding: calc(10px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) 0 calc(16px + env(safe-area-inset-left)); position: sticky; top: 0; z-index: 5 }
 header .row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap }
 header .brand { font-weight: 800; letter-spacing: .5px; font-size: 19px }
 header .brand span { color: var(--accent) }
@@ -27,7 +28,7 @@ header nav button { background: transparent; color: #cfe0f2; border: 0; border-r
 header nav button.on { background: var(--bg); color: var(--ink); font-weight: 600 }
 header .ghost { background: transparent; color: #cfe0f2; border-color: #3a5677 }
 
-main { max-width: 1180px; margin: 0 auto; padding: 16px }
+main { max-width: 1180px; margin: 0 auto; padding: 16px calc(16px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left)) }
 .panel { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin-bottom: 14px }
 .grid2 { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 14px; align-items: start }
 @media (max-width: 860px) { .grid2 { grid-template-columns: minmax(0, 1fr) } }
@@ -114,3 +115,22 @@ details summary{cursor:pointer;font-weight:600;margin:10px 0 4px}
 .modal{position:fixed;inset:0;background:rgba(10,25,40,.45);display:grid;place-items:center;z-index:50;padding:16px}
 .modal .box{background:#fff;border-radius:12px;padding:16px 18px;max-width:360px;width:100%;box-shadow:0 10px 40px rgba(0,0,0,.25)}
 .modal .bar{justify-content:flex-end;gap:8px}
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px }
+/* phones */
+@media (max-width: 600px) {
+  main { padding-left: calc(8px + env(safe-area-inset-left)); padding-right: calc(8px + env(safe-area-inset-right)) }
+  .panel { padding: 11px; border-radius: 10px }
+  button.small { padding: .45em .8em; font-size: 14px; min-height: 38px }
+  .race-ctl { gap: 6px; padding: 8px }
+  .race-ctl .p10 { flex: 1 1 100%; min-height: 50px; font-size: 18px }
+  .race-ctl .spacer { display: none }
+  .seat { grid-template-columns: 46px minmax(0, 1fr); gap: 6px }
+  .seat .lbl { font-size: 11px }
+  .link { margin-left: 52px }
+  table.list { font-size: 13px }
+  table.list th, table.list td { padding: 5px 4px }
+  .result-place { font-size: 23px }
+  header nav button { padding: .55em .8em }
+  select, input { font-size: 16px }
+}
+@media (prefers-reduced-motion: reduce) { #toast { transition: none } }

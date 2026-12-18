@@ -214,12 +214,12 @@ function leagueScreen() {
     <table class="list"><tr><th>#</th><th>Club</th><th>Points</th></tr>${t.map((r, i) => `<tr class="${r.isPlayer ? 'me' : ''}"><td>${i + 1}</td><td><span class="dot" style="background:${r.color}"></span>${r.isPlayer ? esc(r.name) : `<a href="#" data-a="scout" data-short="${r.short}">${esc(r.name)}</a>`}</td><td>${r.pts}</td></tr>`).join('')}</table>
     <p class="tiny muted">Tap a rival to scout their crew. Points per race: ${L.POINTS.join(', ')}. The Championship counts double.</p></div>
     <div class="panel"><h2>Season ${S.season}</h2>
-    <table class="list"><tr><th>Regatta</th><th>Conditions</th><th>Winner</th><th>You</th></tr>
+    <div class="scroll"><table class="list"><tr><th>Regatta</th><th>Conditions</th><th>Winner</th><th>You</th></tr>
     ${S.regattas.map((r, i) => {
       const me = r.results && r.results.findIndex(x => x.short === 'YOU')
       return `<tr><td><b>${esc(r.name)}</b><div class="tiny muted">${prestigeText(r.prestige)}</div></td><td class="tiny">${i >= S.week ? 'Forecast: ' : ''}${condText(r.cond)}</td>
       <td class="tiny">${r.results ? esc(r.results[0].name) + ' ' + fmtTime(r.results[0].time) : ''}</td><td class="tiny">${r.results ? L.ordinal(me + 1) + ' ' + fmtTime(r.results[me].time) : ''}</td></tr>`
-    }).join('')}</table>
+    }).join('')}</table></div>
     ${clubRecords()}
     <h3>News</h3><ul class="notes tiny">${S.log.slice(0, 14).map(l => `<li>${esc(l)}</li>`).join('')}</ul></div></div>${scoutPanel()}`
 }
@@ -262,8 +262,8 @@ function resultsScreen() {
     <div class="result-place ${me < 3 ? 'good' : me > 4 ? 'bad' : ''}">${L.ordinal(me + 1)} place · +${r.results[me].points} pts</div>
     <p class="muted">${condText(r.cond)}${r.changed ? ' (the wind changed on race day)' : ''}</p>
     ${S.records && S.records.best && r.record ? `<div class="record">New club record: ${fmtTime(S.records.best.time)}</div>` : ''}
-    <table class="list"><tr><th>#</th><th>Crew</th><th>500</th><th>1000</th><th>1500</th><th>Finish</th><th>Gap</th><th>Pts</th></tr>
-    ${r.results.map((x, i) => `<tr class="${x.short === 'YOU' ? 'me' : ''}"><td>${i + 1}</td><td>${esc(x.name)}</td><td>${fmtTime(x.splits[500])}</td><td>${fmtTime(x.splits[1000])}</td><td>${fmtTime(x.splits[1500])}</td><td><b>${fmtTime(x.time)}</b></td><td>${i ? '+' + (x.time - win).toFixed(1) : ''}</td><td>${x.points}</td></tr>`).join('')}</table>
+    <div class="scroll"><table class="list"><tr><th>#</th><th>Crew</th><th>500</th><th>1000</th><th>1500</th><th>Finish</th><th>Gap</th><th>Pts</th></tr>
+    ${r.results.map((x, i) => `<tr class="${x.short === 'YOU' ? 'me' : ''}"><td>${i + 1}</td><td>${esc(x.name)}</td><td>${fmtTime(x.splits[500])}</td><td>${fmtTime(x.splits[1000])}</td><td>${fmtTime(x.splits[1500])}</td><td><b>${fmtTime(x.time)}</b></td><td>${i ? '+' + (x.time - win).toFixed(1) : ''}</td><td>${x.points}</td></tr>`).join('')}</table></div>
     ${r.story && r.story.length ? `<details><summary>How the race went</summary><ul class="notes tiny">${r.story.map(l => `<li class="${l.kind}">${esc(l.text)}</li>`).join('')}</ul></details>` : ''}
     ${S.events && S.events.length && S.phase !== 'done' ? `<h3>In the boathouse</h3><ul class="notes tiny">${S.events.map(e => `<li class="${e.good ? 'good' : 'bad'}">${esc(e.text)}</li>`).join('')}</ul>` : ''}
     ${S.lastWeek && S.lastWeek.length && S.phase !== 'done' ? `<h3>Training this week</h3><ul class="notes tiny">${S.lastWeek.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
