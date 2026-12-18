@@ -168,3 +168,8 @@ button.ghost{background:transparent;border-color:transparent;color:inherit;text-
 .talks{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px}
 .talks button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;white-space:normal;padding:8px 10px}
 .offer{border-left:4px solid #e3b021}
+.delta{display:block;margin-top:3px;font-size:11px;font-weight:700;color:var(--muted)}
+.delta.good{color:var(--good)}
+.delta.bad{color:var(--bad)}
+.benchwrap{display:flex;flex-direction:column;gap:2px}
+.benchwrap .delta{margin:0 0 0 4px}

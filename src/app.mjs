@@ -171,15 +171,37 @@ function draftEstimate() {
   return `<p class="tiny">Coach's estimate on a calm day: <b>${fmtTime(me)}</b>, about ${L.ordinal(place)} of 8 (rivals ${fmtTime(ai[0])} to ${fmtTime(ai[6])}). Smart seating can beat that.</p>`
 }
 
+// With a rower picked, how much faster or slower the boat would be (in these conditions)
+// if they swapped with each other seat or bench rower.
+function swapDeltas(club, cond) {
+  const out = {}
+  const sel = ui.sel
+  if (sel == null || !club.roster.includes(sel)) return out
+  const base = predict(L.boatOf(S, club), cond)
+  const seated = club.seats.includes(sel)
+  for (const id of club.roster) {
+    if (id === sel || (!seated && !club.seats.includes(id))) continue
+    const tmp = { ...club, seats: club.seats.map(x => x === sel ? id : x === id ? sel : x) }
+    out[id] = predict(L.boatOf(S, tmp), cond) - base
+  }
+  return out
+}
+function deltaTag(d) {
+  if (d == null) return ''
+  const v = Math.round(d * 10) / 10
+  if (Math.abs(v) < 0.1) return '<span class="delta">same</span>'
+  return `<span class="delta ${v < 0 ? 'good' : 'bad'}">${v < 0 ? '−' : '+'}${Math.abs(v).toFixed(1)} s</span>`
+}
 function boatScreen() {
   const club = S.player, cond = L.raceCond(S), reg = S.regattas[S.week]
   const boat = L.boatOf(S, club), a = analyze(boat, cond)
   const seats = club.seats.map(id => S.people[id])
   const cox = S.people[club.cox]
+  const delta = swapDeltas(club, cond)
   let html = `<div class="seat"><div class="lbl"><b>Cox</b>steers</div>${personCard(cox, { compact: true, action: 'tab-market' })}</div>`
   for (let s = 8; s >= 1; s--) {
     const p = seats[s - 1]
-    html += `<div class="seat"><div class="lbl"><b>${s}</b>${SEAT_NAMES[s]}</div>${personCard(p, { compact: true, sel: ui.sel === p.id })}</div>`
+    html += `<div class="seat"><div class="lbl"><b>${s}</b>${SEAT_NAMES[s]}${deltaTag(delta[p.id])}</div>${personCard(p, { compact: true, sel: ui.sel === p.id })}</div>`
     if (s > 1) {
       const pr = a.pairs[s - 2]
       const cls = pr.score > 0 ? 'pos' : pr.score < 0 ? 'neg' : ''
@@ -194,10 +216,10 @@ function boatScreen() {
     ? `<div class="panel"><div class="bar"><h2 style="flex:1">Off-season news</h2><button class="small" data-a="hideoff">OK</button></div><ul class="notes">${S.retired.map(t => `<li>${esc(t)}</li>`).join('')}</ul></div>` : ''
   return `${off}${offerPanel()}<div class="grid2"><div class="panel">
       <div class="bar"><h2 style="flex:1">Your eight</h2><button class="small" data-a="suggest">Coach's lineup</button></div>
-      <p class="tiny muted">Tap a rower, then tap another seat or a bench rower to swap them. The lines between seats show crew chemistry.</p>
+      <p class="tiny muted">Tap a rower, then tap another seat or a bench rower to swap them. Once you've picked someone, each seat shows how many seconds the swap would gain (green) or lose (red) in the forecast conditions. The lines between seats show crew chemistry.</p>
       <div class="slots tiny">Saved lineups: ${L.LINEUP_SLOTS.map(k => `<span class="slot"><b>${k}</b> <button class="small" data-a="lsave" data-k="${k}">Save</button>${S.lineups && S.lineups[k] ? `<button class="small" data-a="lload" data-k="${k}">Use</button>` : ''}</span>`).join('')}</div>
       <div class="boat">${html}</div>
-      <div class="bench"><h3>Bench</h3>${bench.length ? `<div class="cards">${bench.map(p => personCard(p, { compact: true, sel: ui.sel === p.id })).join('')}</div>` : '<p class="muted tiny">Nobody on the bench. Sign a spare in the Market so you can rest people.</p>'}</div>
+      <div class="bench"><h3>Bench</h3>${bench.length ? `<div class="cards">${bench.map(p => `<div class="benchwrap">${personCard(p, { compact: true, sel: ui.sel === p.id })}${deltaTag(delta[p.id])}</div>`).join('')}</div>` : '<p class="muted tiny">Nobody on the bench. Sign a spare in the Market so you can rest people.</p>'}</div>
     </div>
     <div>
       <div class="panel"><h2>${esc(reg.name)}</h2>
