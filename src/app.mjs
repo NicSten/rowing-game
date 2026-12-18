@@ -542,7 +542,7 @@ document.addEventListener('click', e => {
     case 'upgrade': {
       const u = L.UPGRADES[el.dataset.k], cost = u.cost[L.upg(S, el.dataset.k)]
       if ((S.funds || 0) < cost) return toast(L.buyUpgrade(S, el.dataset.k))
-      return ask(`Spend ${money(cost)} of club funds on the ${u.name.toLowerCase()}?`, 'Buy it', () => { const err = L.buyUpgrade(S, el.dataset.k); toast(err || 'Bought the ' + u.name.toLowerCase() + '.'); save() })
+      return ask(`Spend ${money(cost)} of club funds on the ${u.name.toLowerCase()}?`, 'Buy it', () => { const err = L.buyUpgrade(S, el.dataset.k); toast(err || 'Bought the ' + u.name.toLowerCase() + '.' + ((S.newHonours || []).includes('shell') ? ' Honour earned: ' + L.HONOURS.shell.name + '.' : '')); save() })
     }
     case 'backup': {
       const blob = new Blob([JSON.stringify(S)], { type: 'application/json' })
