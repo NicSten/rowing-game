@@ -90,6 +90,13 @@ export class Commentator {
       if (this.finished.size === 2 && B[i].finish - B[o[0]].finish < 0.6) this.add(`Photo finish! ${this.nm(o[0])} take it by ${(B[i].finish - B[o[0]].finish).toFixed(2)} seconds.`)
       if (this.finished.size === 1) this.add(i === this.pi ? `You win the ${this.name} in ${fmtTime(B[i].finish)}!` : `${this.nm(i)} win in ${fmtTime(B[i].finish)}.`, i === this.pi ? 'good' : '')
       else if (i === this.pi) this.add(`You cross the line ${ord(this.finished.size)} in ${fmtTime(B[i].finish)}.`, this.finished.size <= 3 ? 'good' : '')
+      // a blanket finish with the crew either side of you (the race for the win has its own line)
+      const prev = o[k - 1]
+      if (k > 1 && B[i].finish - B[prev].finish < 0.15) {
+        const gap = (B[i].finish - B[prev].finish).toFixed(2)
+        if (i === this.pi) this.add(`Agonising! ${this.nm(prev)} pip you on the line by ${gap} seconds.`, 'bad')
+        else if (prev === this.pi) this.add(`You hold off ${this.nm(i)} by ${gap} seconds. What a finish!`, 'good')
+      }
     })
   }
 }
