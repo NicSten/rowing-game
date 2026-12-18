@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { rng, makeRower, makeCox, resetIds } from '../src/data.mjs'
 import { analyze, predict, runRace, createRace, stepRace, callPower10 } from '../src/sim.mjs'
 import * as L from '../src/league.mjs'
+import { exportCrew, importCrew } from '../src/share.mjs'
 
 const calm = { wind: 'calm', water: 'flat', prestige: 1 }
 function crew(seed, tweak = () => {}) {
@@ -211,4 +212,28 @@ test('rowing exhausted can injure, injured rowers are slower and heal on the ben
   const r2 = L.prepareRace(s)
   L.applyResults(s, runRace(r2.boats, r2.cond, r2.seed))
   assert.equal(p.injured, n - 1, 'heals while resting')
+})
+
+test('crew codes round-trip, reject junk and race', () => {
+  const s = L.newGame(3)
+  const pool = s.draftPool.map(id => s.people[id])
+  L.toggleDraft(s, pool.find(p => p.kind === 'cox').id)
+  for (const p of pool.filter(p => p.kind === 'rower').sort((a, b) => a.salary - b.salary).slice(0, 8)) L.toggleDraft(s, p.id)
+  assert.ok(L.finishDraft(s))
+  const code = exportCrew(s.player, s.people)
+  assert.ok(code.startsWith('SWING1-') && code.length < 900, code.length)
+  const boat = importCrew('  ' + code.slice(0, 40) + '\n' + code.slice(40) + ' ')
+  assert.equal(boat.rowers.length, 8)
+  assert.deepEqual(boat.rowers.map(p => p.power), s.player.seats.map(id => s.people[id].power))
+  assert.equal(boat.cox.name, s.people[s.player.cox].name)
+  const cond = L.raceCond(s)
+  const mine = L.boatOf(s, s.player)
+  assert.ok(Math.abs(predict(boat, cond) - predict({ ...mine, isPlayer: false }, cond)) < 1.5, 'an imported crew is as fast as the original')
+  const race = runRace([mine, boat], cond, 9)
+  assert.ok(race.boats.every(b => b.finish > 300))
+  assert.throws(() => importCrew('hello'), /doesn't look like/)
+  assert.throws(() => importCrew('SWING1-@@@'), /damaged/)
+  const evil = 'SWING1-' + Buffer.from(JSON.stringify({ n: '<img src=x>', r: Array(8).fill(['<b>x', 'nope', 500, -4, 'a', 300]), x: ['c', 'zz', 1, 1, 1] })).toString('base64')
+  const b2 = importCrew(evil)
+  assert.ok(!b2.name.includes('<') && b2.rowers.every(p => p.power === 99 && p.technique === 1 && p.weight === 110 && !p.name.includes('<')))
 })

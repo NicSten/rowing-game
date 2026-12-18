@@ -1,6 +1,7 @@
 import { TRAITS, COX_TRAITS, SEAT_NAMES, CLUB_STYLES, CLUBS, overall } from './data.mjs'
 import { analyze, predict, PLANS, CONDITIONS, createRace, fmtTime } from './sim.mjs'
 import * as L from './league.mjs'
+import { exportCrew, importCrew } from './share.mjs'
 import { Commentator } from './commentary.mjs'
 import { Sound } from './sound.mjs'
 import { RaceView } from './race-view.mjs'
@@ -245,9 +246,22 @@ function leagueScreen() {
       <td class="tiny">${r.results ? esc(r.results[0].name) + ' ' + fmtTime(r.results[0].time) : ''}</td><td class="tiny">${r.results ? L.ordinal(me + 1) + ' ' + fmtTime(r.results[me].time) : ''}</td></tr>`
     }).join('')}</table></div>
     ${clubRecords()}
-    <h3>News</h3><ul class="notes tiny">${S.log.slice(0, 14).map(l => `<li>${esc(l)}</li>`).join('')}</ul></div></div>${scoutPanel()}`
+    <h3>News</h3><ul class="notes tiny">${S.log.slice(0, 14).map(l => `<li>${esc(l)}</li>`).join('')}</ul></div></div>${scoutPanel()}${friendlyPanel()}`
 }
 
+function friendlyPanel() {
+  const club = S.player
+  if (club.seats.length !== 8 || !club.cox) return ''
+  const code = exportCrew(club, S.people)
+  const f = ui.friendly
+  return `<div class="panel" id="friendly"><h2>Friendly race</h2>
+    <p class="tiny muted">Share your crew code with a friend who plays Swing League, or paste theirs to race your eight against their eight. Friendly races don't count for the league, tire anyone or change moods.</p>
+    ${f ? `<div class="record ${f.won ? '' : 'miss'}">${f.won ? 'You beat' : 'You lost to'} ${esc(f.name)} by ${f.gap.toFixed(1)} s (${fmtTime(f.mine)} to ${fmtTime(f.theirs)}, ${condText(f.cond)}).</div>` : ''}
+    <div class="grid2"><div><h3>Your crew code</h3><textarea id="mycode" readonly rows="3" class="code">${esc(code)}</textarea>
+      <button class="small" data-a="copycode">Copy code</button></div>
+    <div><h3>Race a friend's crew</h3><textarea id="theircode" rows="3" class="code" placeholder="Paste a crew code here"></textarea>
+      <button class="small primary" data-a="friendly">Race them</button></div></div></div>`
+}
 function clubRecords() {
   const rec = S.records || {}, h = S.history || []
   if (!rec.best && !h.length) return ''
@@ -276,6 +290,7 @@ function helpScreen() {
   return `<div class="panel help"><h2>How to play</h2>
   <p><b>The boat.</b> An eight has 8 rowers and a cox. Seat 8 is <b>stroke</b>: they set the rhythm, so put your best technician there. Seats 3 to 6 are the <b>engine room</b>, where power counts most. Seats 1 and 2, the <b>bow pair</b>, keep the boat level.</p>
   <p><b>Speed</b> comes from power for the boat's weight, technique, the stroke's rhythm, and how well the crew matches (similar technique and weight make a better "set"). Mood and freshness scale everyone's power. Racing a rower whose freshness is below 40 can injure them: an injured rower rows at 85% and only heals while resting on the bench.</p>
+  <p><b>Friendly races</b>: on the League tab, copy your crew code and send it to a friend, or paste theirs to race your eight against theirs. Friendlies don't count and don't tire anyone.</p>
   <p><b>Sponsor</b>: each season your sponsor sets one goal, shown on the Boat screen. Meet it and your salary cap grows next season; miss it and it shrinks a little.</p>
   <p><b>The bench</b>: rowers left out of the boat lose a little mood each race (a Prima Donna a lot, a Rookie hardly at all). One left out for a while with low mood asks for a seat, and leaves for the market if you keep them on the bench.</p>
   <p><b>Chemistry.</b> Neighbours affect each other. A Joker gets on with anyone, a Veteran calms a Rookie, two Hotheads argue, and very different weights or styles side by side cost speed. The crew report shows every effect live as you shuffle seats.</p>
@@ -323,13 +338,13 @@ function seasonEnd() {
 
 // ---------- race ----------
 const sound = new Sound()
-function startRace() {
+function startRace(friendly) {
   const probs = L.lineupProblems(S, S.player)
   if (probs.length) return toast(probs[0])
-  const { cond, seed, boats, starts } = L.prepareRace(S)
+  const { cond, seed, boats, starts } = friendly || L.prepareRace(S)
   const race = createRace(boats, cond, seed, { starts })
   const playerIdx = boats.findIndex(b => b.isPlayer)
-  const reg = S.regattas[S.week]
+  const reg = friendly ? { name: 'Friendly race' } : S.regattas[S.week]
   ui.race = true
   header()
   $('#app').innerHTML = `<div class="panel" style="padding:10px 14px"><b>${esc(reg.name)}</b>${starts ? ' · head race, against the clock' : ''} · ${condText(cond)}${reg.changed ? ' <span class="bad">(wind changed!)</span>' : ''} · ${PLANS[S.player.plan].name}</div>
@@ -358,6 +373,12 @@ function startRace() {
       if (me.finish && !finished) { finished = true; sound.finish(race.boats.every(b => b === me || !b.finish || b.finish >= me.finish)) }
     },
     onEnd: () => {
+      if (friendly) {
+        const me = race.boats[playerIdx], them = race.boats[1 - playerIdx]
+        ui.friendly = { won: me.finish < them.finish, gap: Math.abs(me.finish - them.finish), mine: me.finish, theirs: them.finish, name: them.boat.name, cond }
+        ui.race = false; ui.tab = 'league'
+        render(); setTimeout(() => $('#friendly')?.scrollIntoView?.(), 0); return
+      }
       L.applyResults(S, race)
       ui.results = { ...S.regattas[S.week - 1], cond, changed: reg.changed, story: com.lines.map(l => ({ text: l.text, kind: l.kind })) }
       ui.race = false
@@ -410,6 +431,23 @@ document.addEventListener('click', e => {
       break
     case 'suggest': L.suggestSeats(S, S.player); toast('The coach set a lineup. You can probably beat it.'); break
     case 'raceday': save(); startRace(); return
+    case 'copycode': {
+      const t = $('#mycode'); t.select()
+      const done = () => toast('Crew code copied.')
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t.value).then(done, () => toast('Select the code and copy it.'))
+      else { try { document.execCommand('copy'); done() } catch { toast('Select the code and copy it.') } }
+      return
+    }
+    case 'friendly': {
+      let them
+      try { them = importCrew($('#theircode').value) } catch (err) { return toast(err.message) }
+      // friendlies use copies, so nobody tires or changes mood
+      const mine = JSON.parse(JSON.stringify(L.boatOf(S, S.player)))
+      const winds = Object.keys(CONDITIONS.wind), waters = Object.keys(CONDITIONS.water)
+      const cond = { wind: winds[Math.floor(Math.random() * winds.length)], water: waters[Math.floor(Math.random() * waters.length)], prestige: 1 }
+      startRace({ boats: [mine, them], cond, seed: Math.floor(Math.random() * 1e9) })
+      return
+    }
     case 'sign': { const err = L.sign(S, id); toast(err || 'Signed ' + S.people[id].name); break }
     case 'release': { const p = S.people[id]; return ask(`Release ${p.name}? They go back on the market.`, 'Release', () => { const err = L.release(S, id); if (err) toast(err); save() }) }
     case 'continue': ui.results = null; ui.tab = 'boat'; break
