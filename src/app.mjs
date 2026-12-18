@@ -15,16 +15,21 @@ const money = n => '$' + (n / 1000).toFixed(1) + 'k'
 const first = p => p.name.split(' ')[0]
 
 function load() {
-  try {
-    const s = JSON.parse(localStorage.getItem(KEY))
-    if (s && s.version === 1) {
+  try { return readSave(localStorage.getItem(KEY)) } catch { }
+  return null
+}
+// Checks a save (from storage or a backup file) and fills in anything older versions lacked.
+function readSave(text) {
+  {
+    const s = JSON.parse(text)
+    if (s && s.version === 1 && s.player && Array.isArray(s.clubs) && s.people) {
       // saves from before club styles existed
       for (const c of s.clubs) if (!c.style) c.style = (CLUBS.find(x => x.short === c.short) || {}).style
       // saves from before sponsor goals existed
       if (!s.sponsor && s.phase === 'week') s.sponsor = L.pickSponsorGoal(s, Math.random)
       return s
     }
-  } catch { }
+  }
   return null
 }
 function save() { try { if (S) localStorage.setItem(KEY, JSON.stringify(S)) } catch { } }
@@ -127,7 +132,8 @@ function startScreen() {
     Then race six regattas against seven rival clubs, training and trading between races.</p>
     <p><label>Club name <input id="clubname" maxlength="24" value="Riverbend RC"></label></p>
     <p class="diff">${Object.entries(L.DIFFICULTY).map(([k, d]) => `<label><input type="radio" name="diff" value="${k}"${k === 'normal' ? ' checked' : ''}> <b>${d.name}</b> <span class="tiny muted">${d.desc}</span></label>`).join('')}</p>
-    <button class="primary" data-a="start">Start the draft</button></div>`
+    <button class="primary" data-a="start">Start the draft</button>
+    <label class="small filebtn">Load a backup<input type="file" class="loadsave vh" accept=".json,application/json"></label></div>`
 }
 
 function draftScreen() {
@@ -325,7 +331,11 @@ function helpScreen() {
   <p><b>Friends and rivals.</b> Some rowers know each other. Old friends side by side row better together; bitter rivals next to each other cost speed. It's shown on their cards.</p>
   <p><b>Between races.</b> Set training, rest tired rowers, and use the market. Prima Donnas sulk if they're not at stroke. Wind and water change who's good on the day.</p>
   <h3>Personalities</h3><div class="traitgrid">${Object.values(TRAITS).map(t => `<div><div class="trait"><b style="background:${t.color}">${t.tag}</b>${t.name}</div><div class="pk p">+ ${t.perk}</div><div class="pk q">− ${t.quirk}</div></div>`).join('')}</div>
-  <h3>Coxes</h3><div class="traitgrid">${Object.values(COX_TRAITS).map(t => `<div><div class="trait"><b style="background:#0e2a47">${t.tag}</b>${t.name}</div><div class="pk p">+ ${t.perk}</div><div class="pk q">− ${t.quirk}</div></div>`).join('')}</div></div>`
+  <h3>Coxes</h3><div class="traitgrid">${Object.values(COX_TRAITS).map(t => `<div><div class="trait"><b style="background:#0e2a47">${t.tag}</b>${t.name}</div><div class="pk p">+ ${t.perk}</div><div class="pk q">− ${t.quirk}</div></div>`).join('')}</div></div>
+  <div class="panel"><h2>Your save</h2>
+  <p class="tiny muted">The game saves in this browser by itself. Download a backup to keep it safe or to carry your club to another device, then load it there.</p>
+  <p><button class="small" data-a="backup">Download backup</button>
+  <label class="small filebtn">Load a backup<input type="file" class="loadsave vh" accept=".json,application/json"></label></p></div>`
 }
 
 function resultsScreen() {
@@ -529,6 +539,15 @@ document.addEventListener('click', e => {
       if ((S.funds || 0) < cost) return toast(L.buyUpgrade(S, el.dataset.k))
       return ask(`Spend ${money(cost)} of club funds on the ${u.name.toLowerCase()}?`, 'Buy it', () => { const err = L.buyUpgrade(S, el.dataset.k); toast(err || 'Bought the ' + u.name.toLowerCase() + '.'); save() })
     }
+    case 'backup': {
+      const blob = new Blob([JSON.stringify(S)], { type: 'application/json' })
+      const a = document.createElement('a')
+      a.href = URL.createObjectURL(blob)
+      a.download = `swing-league-${S.player.name.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}-s${S.season}w${S.week + 1}.json`
+      document.body.append(a); a.click(); a.remove()
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000)
+      return toast('Backup downloaded.')
+    }
     case 'tipok': S.tipsSeen = [...(S.tipsSeen || []), el.dataset.k]; break
     case 'notips': S.noTips = true; break
     case 'none': return
@@ -537,6 +556,22 @@ document.addEventListener('click', e => {
 })
 document.addEventListener('change', e => {
   const el = e.target, c = el.dataset.c
+  if (el.classList && el.classList.contains('loadsave')) {
+    const file = el.files && el.files[0]
+    if (!file) return
+    const go = text => {
+      let s = null
+      try { s = readSave(text) } catch { }
+      if (!s) return toast('That file isn\'t a Swing League save.')
+      const apply = () => { S = s; ui.results = null; ui.race = false; ui.tab = 'boat'; save(); render(); toast(`Loaded ${s.player.name}, season ${s.season}.`) }
+      if (S) ask(`Load ${s.player.name} (season ${s.season})? Your current game will be replaced.`, 'Load it', apply)
+      else apply()
+    }
+    const read = file.text ? file.text() : new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = rej; fr.readAsText(file) })
+    read.then(go, () => toast('Could not read that file.'))
+    el.value = ''
+    return
+  }
   if (!c) return
   if (c === 'dsort') ui.draftSort = el.value
   if (c === 'plan') S.player.plan = el.value

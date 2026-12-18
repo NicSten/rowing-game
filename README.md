@@ -21,6 +21,7 @@ A rowing management game. Draft an eight (8 rowers and a cox) under a salary cap
 - **Coach's tips:** a short tip on each screen during your first season, which you can dismiss or switch off.
 - **Boathouse upgrades:** prize money buys a faster racing shell, a gym and a physio.
 - **Honours board:** eleven one-off achievements, from a first win to a Dynasty, shown on the League tab.
+- **Backups:** download your save as a file from the Help tab and load it on another device (or from the start screen).
 - **Difficulty:** Easy, Normal or Hard, picked when you start.
 
 ## Code
