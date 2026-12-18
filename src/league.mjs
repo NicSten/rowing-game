@@ -7,9 +7,9 @@ export const CAP = 90000
 export const capOf = (state, club) => club && club.isPlayer ? CAP + (state.capBonus || 0) : CAP
 export const MAX_ROWERS = 10
 export const DIFFICULTY = {
-  easy: { name: 'Easy', desc: 'Rival clubs spend less and plan less.', capOff: -16000, step: 1500, iters: 0.4, grow: -0.15, lvl: 0, pool: 22, gear: -9 },
-  normal: { name: 'Normal', desc: 'A fair fight.', capOff: -7500, step: 1250, iters: 1, grow: 0, lvl: 0, pool: 22, gear: -1 },
-  hard: { name: 'Hard', desc: 'Rivals spend to the cap, seat crews carefully, improve faster and buy better boats.', capOff: -2500, step: 350, iters: 3, grow: 0.2, lvl: 0, pool: 34, gear: 0 },
+  easy: { name: 'Easy', desc: 'Rival clubs spend less and plan less.', capOff: -16000, step: 1500, iters: 0.4, grow: -0.15, lvl: 0, pool: 22, gear: -9, loyal: 0.9 },
+  normal: { name: 'Normal', desc: 'A fair fight.', capOff: -7500, step: 1250, iters: 1, grow: 0.08, lvl: 0, pool: 22, gear: -1, loyal: 0.94 },
+  hard: { name: 'Hard', desc: 'Rivals spend to the cap, seat crews carefully, improve faster and buy better boats.', capOff: -2500, step: 350, iters: 3, grow: 0.3, lvl: 0, pool: 34, gear: 0, loyal: 0.97 },
 }
 const diff = state => DIFFICULTY[state.difficulty] || DIFFICULTY.normal
 export const POINTS = [10, 8, 6, 5, 4, 3, 2, 1]
@@ -585,6 +585,12 @@ export const CAMPS = {
   bonding: { name: 'Team-building week', desc: 'Everyone gains 12 mood, and neighbours in the boat gel as if they had raced together twice more.' },
 }
 export function applyCamp(state) {
+  // rival clubs go to camp too, so a camp keeps you level rather than racing ahead
+  const r = rnd(state)
+  for (const c of state.clubs) {
+    const stat = r() < 0.5 ? 'endurance' : 'technique'
+    for (const id of c.roster) { const p = P(state, id); p[stat] = clamp(p[stat] + 2, 1, 99) }
+  }
   const k = state.camp
   state.camp = null
   if (!CAMPS[k]) return
@@ -611,11 +617,11 @@ export function contractTalks(state) {
   const club = state.player, happy = [], grumpy = []
   for (const id of [...club.roster, club.cox].filter(Boolean)) {
     const p = P(state, id)
-    if (p.morale >= 70) { p.salary = Math.max(800, Math.round(p.salary * LOYAL / 100) * 100); happy.push(p.name) }
+    if (p.morale >= 70) { p.salary = Math.max(800, Math.round(p.salary * (diff(state).loyal ?? LOYAL) / 100) * 100); happy.push(p.name) }
     else if (p.morale < 35) { p.salary = Math.round(p.salary * GRUMPY / 100) * 100; grumpy.push(p.name) }
   }
   const news = []
-  if (happy.length) news.push(`Happy to stay: ${happy.join(', ')} signed on for 10% less than their market rate.`)
+  if (happy.length) news.push(`Happy to stay: ${happy.join(', ')} signed on for ${Math.round((1 - (diff(state).loyal ?? LOYAL)) * 100)}% less than their market rate.`)
   if (grumpy.length) news.push(`Asking for more: ${grumpy.join(', ')} wanted 12% over their market rate to stay.`)
   const over = payroll(state, club) - capOf(state, club)
   if (over > 0) news.push(`New contracts put you ${'$' + over.toLocaleString('en-US')} over the cap. You can still race, but you can't sign anyone until you're back under.`)

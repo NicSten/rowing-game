@@ -329,7 +329,7 @@ function helpScreen() {
   <p><b>Sponsor</b>: each season your sponsor sets one goal, shown on the Boat screen. Meet it and your salary cap grows next season; miss it and it shrinks a little.</p>
   <p><b>Rower of the race</b>: after every regatta the rower who pulled hardest for their seat gets a mood boost. Whoever wins it most often is the season's Crew MVP.</p>
   <p><b>Pre-season camp</b>: when a season ends you can send the squad to an altitude camp (endurance), a technique camp, or a team-building week (mood and crew chemistry) before the new season starts.</p>
-  <p><b>New contracts</b>: at the start of each season every salary is reset to the rower's market rate. Rowers in a good mood (70 or more) sign on for 10% less, and unhappy ones (under 35) ask for 12% more, so keeping the squad happy saves cap money.</p>
+  <p><b>New contracts</b>: at the start of each season every salary is reset to the rower's market rate. Rowers in a good mood (70 or more) sign on for less (10% on Easy, 6% on Normal, 3% on Hard), and unhappy ones (under 35) ask for 12% more, so keeping the squad happy saves cap money.</p>
   <p><b>The bench</b>: rowers left out of the boat lose a little mood each race (a Prima Donna a lot, a Rookie hardly at all). One left out for a while with low mood asks for a seat, and leaves for the market if you keep them on the bench.</p>
   <p><b>Chemistry.</b> Neighbours affect each other. A Joker gets on with anyone, a Veteran calms a Rookie, two Hotheads argue, and very different weights or styles side by side cost speed. The crew report shows every effect live as you shuffle seats.</p>
   <p><b>Race day.</b> Pick a race plan. During the race you can call up to two <b>Power 10s</b> for a short surge, and set the pace: <b>Ease</b> saves energy, <b>Push</b> goes faster but burns it. Every crew burns energy, and an empty crew fades badly at the end. Watch the energy bar. On a keyboard, Space calls a Power 10 and 1, 2 and 3 set the pace.</p>
@@ -425,6 +425,11 @@ function seasonEnd() {
     ${S.awards && S.awards.length ? `<h3>Season awards</h3><div class="awards">${S.awards.map(a => `<div class="award${a.mine ? ' mine' : ''}"><div class="tiny muted">${esc(a.title)}</div><b>${esc(a.who)}</b><div class="tiny">${esc(a.why)}</div></div>`).join('')}</div>` : ''}
     ${S.sponsor && S.sponsor.met !== undefined ? `<div class="record ${S.sponsor.met ? '' : 'miss'}">${S.sponsor.met ? 'Sponsor goal met' : 'Sponsor goal missed'}: ${esc(S.sponsor.text)} Your cap next season is ${money(L.capOf(S, S.player))}.</div>` : ''}
     <h3>Pre-season camp</h3><p class="tiny muted">Pick one for the summer. Happy rowers sign their next contracts for less.</p>
+    ${(() => {
+      const crew = [...S.player.roster, S.player.cox].map(id => S.people[id])
+      const hi = crew.filter(p => p.morale >= 70), lo = crew.filter(p => p.morale < 35)
+      return hi.length || lo.length ? `<p class="tiny">Contract talks: ${hi.length ? `${hi.map(p => esc(first(p))).join(', ')} look set to sign for less` : ''}${hi.length && lo.length ? '; ' : ''}${lo.length ? `${lo.map(p => esc(first(p))).join(', ')} will ask for more` : ''}.</p>` : ''
+    })()}
     <div class="camps">${Object.entries(L.CAMPS).map(([k, c]) => `<button class="camp${S.camp === k ? ' on' : ''}" data-a="camp" data-k="${k}" aria-pressed="${S.camp === k}"><b>${c.name}</b><span class="tiny">${c.desc}</span></button>`).join('')}</div>
     <p>Next season everyone is a year older, Rookies grow up, older rowers may retire, new graduates arrive, and your rivals get stronger and buy better boats.</p>
     <button class="primary" data-a="nextseason">Start season ${S.season + 1}</button></div>`
