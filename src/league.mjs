@@ -365,7 +365,7 @@ export function applyResults(state, race) {
   for (const c of state.clubs) for (const id of c.seats) { const p = P(state, id); p.fresh = clamp(p.fresh - 12, 0, 100) }
   state.log.unshift(`${reg.name}: ${club.name} finished ${ordinal(pIdx + 1)} (+${reg.results[pIdx].points} pts).`)
   state.week++
-  if (state.week >= state.regattas.length) { state.phase = 'done'; state.awards = seasonAwards(state); judgeSponsor(state); seasonHonours(state); return }
+  if (state.week >= state.regattas.length) { state.phase = 'done'; state.offer = null; state.awards = seasonAwards(state); judgeSponsor(state); seasonHonours(state); return }
   weekly(state)
   state.events = [...hurtNews, ...(state.events || [])]
 }
