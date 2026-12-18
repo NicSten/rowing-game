@@ -505,3 +505,31 @@ test('rowers who retire from your club become club legends', () => {
   assert.equal(leg.races, 14); assert.equal(leg.stars, 2); assert.equal(leg.season, 2)
   assert.ok(!(s.legends || []).some(x => x.name === young.name))
 })
+
+test('squad requests are judged on race day', () => {
+  const s = L.newGame(63)
+  const pool = s.draftPool.map(id => s.people[id])
+  L.toggleDraft(s, pool.find(p => p.kind === 'cox').id)
+  for (const p of pool.filter(p => p.kind === 'rower').sort((a, b) => a.salary - b.salary).slice(0, 9)) L.toggleDraft(s, p.id)
+  assert.ok(L.finishDraft(s))
+  const club = s.player, [a, b] = [club.seats[0], club.seats[5]]
+  const bench = club.roster.find(id => !club.seats.includes(id))
+  // a friend request met: sit them side by side
+  s.request = { kind: 'friend', id: a, other: b }
+  assert.match(L.requestText(s), /sit next to/)
+  L.swapSeats(club, club.seats[1], b)
+  s.people[a].morale = 50; s.people[b].morale = 50
+  const run = () => { const prep = L.prepareRace(s); const race = runRace(prep.boats, prep.cond, prep.seed, { starts: prep.starts }); L.applyResults(s, race) }
+  s.week = 1; run()
+  assert.ok(s.events.some(e => e.good && /side by side/.test(e.text)))
+  // a race request ignored: the bench rower stays out
+  s.request = { kind: 'race', id: bench }
+  s.people[bench].morale = 50
+  run()
+  assert.ok(s.events.some(e => !e.good && /stayed on the bench/.test(e.text)))
+  // a rest request met
+  const r = club.seats[2]
+  s.request = { kind: 'rest', id: r }; club.training[r] = 'rest'
+  run()
+  assert.ok(s.events.some(e => e.good && /rest week/.test(e.text)))
+})

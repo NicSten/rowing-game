@@ -214,7 +214,7 @@ function boatScreen() {
   const good = a.notes.filter(n => n.good), bad = a.notes.filter(n => !n.good)
   const off = S.week === 0 && S.season > 1 && S.retired && S.retired.length && !ui.hideOff
     ? `<div class="panel"><div class="bar"><h2 style="flex:1">Off-season news</h2><button class="small" data-a="hideoff">OK</button></div><ul class="notes">${S.retired.map(t => `<li>${esc(t)}</li>`).join('')}</ul></div>` : ''
-  return `${off}${offerPanel()}<div class="grid2"><div class="panel">
+  return `${off}${offerPanel()}${requestPanel()}<div class="grid2"><div class="panel">
       <div class="bar"><h2 style="flex:1">Your eight</h2><button class="small" data-a="suggest">Coach's lineup</button></div>
       <p class="tiny muted">Tap a rower, then tap another seat or a bench rower to swap them. Once you've picked someone, each seat shows how many seconds the swap would gain (green) or lose (red) in the forecast conditions. The lines between seats show crew chemistry.</p>
       <div class="slots tiny">Saved lineups: ${L.LINEUP_SLOTS.map(k => `<span class="slot"><b>${k}</b> <button class="small" data-a="lsave" data-k="${k}">Save</button>${S.lineups && S.lineups[k] ? `<button class="small" data-a="lload" data-k="${k}">Use</button>` : ''}</span>`).join('')}</div>
@@ -246,6 +246,10 @@ function boatScreen() {
     </div></div>`
 }
 
+function requestPanel() {
+  const t = L.requestText(S)
+  return t ? `<div class="panel request"><h3 style="margin-top:0">A request from the squad</h3><p class="tiny">${esc(t)}</p><p class="tiny muted">Meet it before the next race and they'll be pleased. Ignore it and their mood drops.</p></div>` : ''
+}
 function offerPanel() {
   const o = S.offer
   if (!o || !S.people[o.id] || !S.player.roster.includes(o.id)) return ''
@@ -279,7 +283,7 @@ function squadScreen() {
     }).join('')}</table></div>
     ${S.events && S.events.length ? `<h3>In the boathouse</h3><ul class="notes tiny">${S.events.map(e => `<li class="${e.good ? 'good' : 'bad'}">${esc(e.text)}</li>`).join('')}</ul>` : ''}
     ${S.lastWeek && S.lastWeek.length ? `<h3>Last week</h3><ul class="notes tiny">${S.lastWeek.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
-  </div>${offerPanel()}${upgradesPanel()}`
+  </div>${requestPanel()}${offerPanel()}${upgradesPanel()}`
 }
 function upgradesPanel() {
   const funds = S.funds || 0
@@ -369,6 +373,7 @@ function helpScreen() {
   <p><b>Speed</b> comes from power for the boat's weight, technique, the stroke's rhythm, and how well the crew matches (similar technique and weight make a better "set"). Neighbours who race side by side again and again also gel a little (from 3 races together), so a settled lineup pays off. Mood and freshness scale everyone's power. Racing a rower whose freshness is below 40 can injure them: an injured rower rows at 85% and only heals while resting on the bench.</p>
   <p><b>Saved lineups</b>: on the Boat screen you can save up to three seat orders (A, B and C), say one for a headwind and one for flat water, and put any of them back in the boat with one tap.</p>
   <p><b>Friendly races</b>: on the League tab, copy your crew code and send it to a friend, or paste theirs to race your eight against theirs. Friendlies don't count and don't tire anyone.</p>
+  <p><b>Requests</b>: now and then a rower asks for something before the next race: to sit next to a friend, a rest week, or a race after time on the bench. It's checked on race day. Meet it and they're happy; ignore it and their mood drops.</p>
   <p><b>Talk to the crew</b>: after each race you can praise the crew, demand more or keep it calm. Praise lands best after a good result; demanding more fires up Hotheads, Big Engines, Closers, Captains and Stormriders after a poor one but rattles Prima Donnas, Rookies and Jokers. Calm words suit Veterans, Metronomes, Rookies and Diesels.</p>
   <p><b>Transfer offers</b>: now and then a rival club bids for one of your best rowers. Selling adds the fee to club funds and frees up cap room, but you lose the rower. Ambitious personalities (Prima Donna, Hothead, Big Engine, Closer) sulk if you say no; Captains, Veterans and Diesels are glad to stay. An offer lasts until your next race.</p>
   <p><b>Boathouse upgrades</b>: every regatta pays prize money into club funds. On the Squad tab you can spend it on a faster boat, a gym for better training, or a physio who prevents and heals injuries.</p>

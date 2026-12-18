@@ -294,6 +294,7 @@ export function applyResults(state, race) {
   state.lastPlace = pIdx + 1
   state.talkDue = true
   state.talkLine = null
+  const reqNews = judgeRequest(state)
   // prize money goes into club funds for boathouse upgrades
   state.lastPrize = PRIZE * POINTS[pIdx] * mult
   state.funds = (state.funds || 0) + state.lastPrize
@@ -367,7 +368,7 @@ export function applyResults(state, race) {
   state.week++
   if (state.week >= state.regattas.length) { state.phase = 'done'; state.offer = null; state.awards = seasonAwards(state); judgeSponsor(state); seasonHonours(state); return }
   weekly(state)
-  state.events = [...hurtNews, ...(state.events || [])]
+  state.events = [...(reqNews ? [reqNews] : []), ...hurtNews, ...(state.events || [])]
 }
 
 export function weekly(state) {
@@ -412,6 +413,65 @@ export function weekly(state) {
   refreshMarket(state)
   state.lastWeek = notes
   rollOffer(state, r)
+  rollRequest(state, r)
+}
+
+// ---- Requests from the squad ----
+// Now and then a rower asks for something before the next race. Meet it and they're pleased;
+// ignore it and they're put out. Judged on race day, from the lineup and training you race with.
+export const REQUEST_CHANCE = 0.35
+function rollRequest(state, r) {
+  state.request = null
+  if (state.week < 1 || state.week >= state.regattas.length || r() >= REQUEST_CHANCE) return
+  const club = state.player
+  const squad = club.roster.map(id => P(state, id)).filter(p => p.kind === 'rower' && !p.injured)
+  const adjacent = (a, b) => Math.abs(club.seats.indexOf(a) - club.seats.indexOf(b)) === 1
+  const options = []
+  for (const b of state.bonds || []) {
+    if (b.kind !== 'friends' || !club.roster.includes(b.a) || !club.roster.includes(b.b)) continue
+    if (!club.seats.includes(b.a) || adjacent(b.a, b.b) || P(state, b.a).injured || P(state, b.b).injured) continue
+    options.push({ kind: 'friend', id: b.a, other: b.b })
+  }
+  for (const p of squad) {
+    const seated = club.seats.includes(p.id)
+    if (p.fresh < 55 && (club.training[p.id] || (seated ? 'technique' : 'rest')) !== 'rest') options.push({ kind: 'rest', id: p.id })
+    if (!seated && (p.benched || 0) >= 1 && !p.wantsOut) options.push({ kind: 'race', id: p.id })
+  }
+  if (options.length) state.request = pick(r, options)
+}
+export function requestText(state, q = state.request) {
+  if (!q) return ''
+  const p = P(state, q.id)
+  if (!p) return ''
+  if (q.kind === 'friend') return `${p.name} wants to sit next to their friend ${P(state, q.other).name} at the next race.`
+  if (q.kind === 'rest') return `${p.name} is worn out and asks for a rest week. Set their training to Rest before the next race.`
+  if (q.kind === 'race') return `${p.name} is tired of watching and wants a seat at the next race.`
+  return ''
+}
+function judgeRequest(state) {
+  const q = state.request
+  state.request = null
+  if (!q || !state.player.roster.includes(q.id)) return null
+  const club = state.player, p = P(state, q.id), fn = x => x.name.split(' ')[0]
+  const mood = (x, d) => { x.morale = clamp(x.morale + d, 0, 100) }
+  if (q.kind === 'friend') {
+    const o = P(state, q.other)
+    if (!club.roster.includes(q.other)) return null
+    const met = Math.abs(club.seats.indexOf(q.id) - club.seats.indexOf(q.other)) === 1 && club.seats.includes(q.id)
+    if (met) { mood(p, 8); mood(o, 8); return { good: true, text: `${fn(p)} and ${fn(o)} got to row side by side, as asked. Both are happy.` } }
+    mood(p, -5); return { good: false, text: `${fn(p)} asked to sit next to ${fn(o)} and didn't get to. Mood down.` }
+  }
+  if (q.kind === 'rest') {
+    const seated = club.seats.includes(q.id)
+    const met = (club.training[q.id] || (seated ? 'technique' : 'rest')) === 'rest'
+    if (met) { mood(p, 6); return { good: true, text: `${fn(p)} got the rest week they asked for and feels looked after.` } }
+    mood(p, -6); return { good: false, text: `${fn(p)} asked for a rest week and didn't get one. Mood down.` }
+  }
+  if (q.kind === 'race') {
+    if (club.seats.includes(q.id)) { mood(p, 10); return { good: true, text: `${fn(p)} got the race they asked for. Big smile.` } }
+    mood(p, -4); return { good: false, text: `${fn(p)} asked for a race and stayed on the bench. Mood down.` }
+  }
+  return null
 }
 
 // ---- Talking to the crew after a race ----
@@ -586,6 +646,7 @@ export function newSeason(state) {
   state.season++
   state.week = 0
   state.offer = null
+  state.request = null
   state.talkDue = false
   state.talkLine = null
   state.phase = 'week'
