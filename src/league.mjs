@@ -292,6 +292,7 @@ export function applyResults(state, race) {
     if (pIdx === 0) p.stats.wins++
     if (pIdx < 3) p.stats.podiums++
   }
+  raceHonours(state, order, pIdx)
   const delta = [10, 6, 3, 0, -3, -5, -7, -10][pIdx]
   const club = state.player
   const hasJoker = club.seats.some(id => P(state, id).trait === 'joker')
@@ -329,7 +330,7 @@ export function applyResults(state, race) {
   for (const c of state.clubs) for (const id of c.seats) { const p = P(state, id); p.fresh = clamp(p.fresh - 12, 0, 100) }
   state.log.unshift(`${reg.name}: ${club.name} finished ${ordinal(pIdx + 1)} (+${reg.results[pIdx].points} pts).`)
   state.week++
-  if (state.week >= state.regattas.length) { state.phase = 'done'; state.awards = seasonAwards(state); judgeSponsor(state); return }
+  if (state.week >= state.regattas.length) { state.phase = 'done'; state.awards = seasonAwards(state); judgeSponsor(state); seasonHonours(state); return }
   weekly(state)
   state.events = [...hurtNews, ...(state.events || [])]
 }
@@ -614,6 +615,50 @@ export function buyUpgrade(state, k) {
   if ((state.funds || 0) < cost) return `You need $${(cost / 1000).toFixed(0)}k in club funds for that.`
   state.funds -= cost
   state.upgrades = { ...(state.upgrades || {}), [k]: lvl + 1 }
+  if (k === 'boat' && lvl + 1 === u.cost.length) award(state, 'shell')
   state.log.unshift(`Bought ${u.name}${u.cost.length > 1 ? ' level ' + (lvl + 1) : ''}.`)
   return null
+}
+
+// ---- Honours board: one-off achievements for the player's club ----
+export const HONOURS = {
+  firstwin: { name: 'First win', desc: 'Win a regatta.' },
+  photo: { name: 'Photo finish', desc: 'Win a regatta by less than half a second.' },
+  comeback: { name: 'From the back', desc: 'Win a regatta after being last at 500 m.' },
+  wire: { name: 'Wire to wire', desc: 'Lead at every mark and win.' },
+  fast: { name: 'Under 5:45', desc: 'Row 2,000 m in under 5 minutes 45 seconds.' },
+  hattrick: { name: 'Hat-trick', desc: 'Win three regattas in one season.' },
+  champs: { name: 'League champions', desc: 'Win the league.' },
+  dynasty: { name: 'Dynasty', desc: 'Win the league twice.' },
+  hard: { name: 'Hard as nails', desc: 'Win the league on Hard.' },
+  sponsor: { name: "Sponsor's favourite", desc: 'Meet three sponsor goals.' },
+  shell: { name: 'Best boat on the river', desc: 'Fully upgrade the racing shell.' },
+}
+function award(state, id) {
+  state.honours = state.honours || {}
+  if (state.honours[id]) return
+  state.honours[id] = { season: state.season }
+  state.newHonours = [...(state.newHonours || []), id]
+  state.log.unshift(`Honour earned: ${HONOURS[id].name}.`)
+}
+function raceHonours(state, order, pIdx) {
+  state.newHonours = []
+  const me = order[pIdx]
+  if (me.finish < 345) award(state, 'fast')
+  if (pIdx !== 0) return
+  award(state, 'firstwin')
+  if (order[1] && order[1].finish - me.finish < 0.5) award(state, 'photo')
+  const last500 = Math.max(...order.map(b => b.splits[500] ?? Infinity))
+  if (me.splits[500] != null && me.splits[500] >= last500 && order.length > 1) award(state, 'comeback')
+  if ([500, 1000, 1500].every(m => order.every(b => b === me || (b.splits[m] ?? Infinity) >= me.splits[m]))) award(state, 'wire')
+  const wins = state.regattas.filter(g => g.results && g.results[0].short === 'YOU').length // includes this race
+  if (wins >= 3) award(state, 'hattrick')
+}
+function seasonHonours(state) {
+  const titles = (state.history || []).filter(h => h.place === 1).length
+  if (titles >= 1) award(state, 'champs')
+  if (titles >= 2) award(state, 'dynasty')
+  if (titles >= 1 && state.history[state.history.length - 1].place === 1 && state.difficulty === 'hard') award(state, 'hard')
+  state.sponsorsMet = (state.sponsorsMet || 0) + (state.sponsor && state.sponsor.met ? 1 : 0)
+  if (state.sponsorsMet >= 3) award(state, 'sponsor')
 }

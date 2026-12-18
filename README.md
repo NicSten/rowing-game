@@ -20,6 +20,7 @@ A rowing management game. Draft an eight (8 rowers and a cox) under a salary cap
 - **Friendly races:** the League tab shows your crew as a code. Send it to a friend; they paste it into their game to race your eight against theirs. Friendlies don't affect the league.
 - **Coach's tips:** a short tip on each screen during your first season, which you can dismiss or switch off.
 - **Boathouse upgrades:** prize money buys a faster racing shell, a gym and a physio.
+- **Honours board:** eleven one-off achievements, from a first win to a Dynasty, shown on the League tab.
 - **Difficulty:** Easy, Normal or Hard, picked when you start.
 
 ## Code

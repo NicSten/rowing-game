@@ -258,3 +258,24 @@ test('prize money buys upgrades, and a better boat is faster', () => {
   assert.equal(L.buyUpgrade(s, 'physio'), null)
   assert.match(L.buyUpgrade(s, 'physio'), /fully/)
 })
+
+test('honours are earned once and the board fills over seasons', () => {
+  const s = L.newGame(12)
+  const pool = s.draftPool.map(id => s.people[id])
+  L.toggleDraft(s, pool.find(p => p.kind === 'cox').id)
+  for (const p of pool.filter(p => p.kind === 'rower').sort((a, b) => b.power - a.power).slice(0, 8)) L.toggleDraft(s, p.id)
+  // make the crew far too good so it wins everything
+  for (const id of s.player.roster) Object.assign(s.people[id], { power: 99, technique: 99, endurance: 99 })
+  s.capBonus = 1e6 // strongest rowers may not fit the normal cap
+  assert.ok(L.finishDraft(s))
+  for (let w = 0; w < 6; w++) { const { cond, seed, boats } = L.prepareRace(s); L.applyResults(s, runRace(boats, cond, seed)) }
+  for (const id of ['firstwin', 'wire', 'hattrick', 'champs']) assert.ok(s.honours[id], id)
+  const n = Object.keys(s.honours).length
+  assert.ok(Object.keys(s.honours).every(id => L.HONOURS[id]))
+  L.newSeason(s)
+  for (const id of s.player.roster) Object.assign(s.people[id], { power: 99, technique: 99, endurance: 99 })
+  for (let w = 0; w < 6; w++) { const { cond, seed, boats } = L.prepareRace(s); L.applyResults(s, runRace(boats, cond, seed)) }
+  assert.ok(s.honours.dynasty)
+  assert.equal(s.honours.firstwin.season, 1, 'first honour keeps its season')
+  assert.ok(Object.keys(s.honours).length > n)
+})

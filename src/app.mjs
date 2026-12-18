@@ -270,6 +270,7 @@ function leagueScreen() {
       <td class="tiny">${r.results ? esc(r.results[0].name) + ' ' + fmtTime(r.results[0].time) : ''}</td><td class="tiny">${r.results ? L.ordinal(me + 1) + ' ' + fmtTime(r.results[me].time) : ''}</td></tr>`
     }).join('')}</table></div>
     ${clubRecords()}
+    ${honoursBoard()}
     <h3>News</h3><ul class="notes tiny">${S.log.slice(0, 14).map(l => `<li>${esc(l)}</li>`).join('')}</ul></div></div>${scoutPanel()}${friendlyPanel()}`
 }
 
@@ -335,6 +336,7 @@ function resultsScreen() {
     <div class="result-place ${me < 3 ? 'good' : me > 4 ? 'bad' : ''}">${L.ordinal(me + 1)} place · +${r.results[me].points} pts</div>
     <p class="muted">${condText(r.cond)}${r.changed ? ' (the wind changed on race day)' : ''}${S.lastPrize ? ` · ${money(S.lastPrize)} prize money (club funds now ${money(S.funds)})` : ''}</p>
     ${S.records && S.records.best && r.record ? `<div class="record">New club record: ${fmtTime(S.records.best.time)}</div>` : ''}
+    ${newHonours()}
     <div class="scroll"><table class="list"><tr><th>#</th><th>Crew</th><th>500</th><th>1000</th><th>1500</th><th>Finish</th><th>Gap</th><th>Pts</th></tr>
     ${r.results.map((x, i) => `<tr class="${x.short === 'YOU' ? 'me' : ''}"><td>${i + 1}</td><td>${esc(x.name)}</td><td>${fmtTime(x.splits[500])}</td><td>${fmtTime(x.splits[1000])}</td><td>${fmtTime(x.splits[1500])}</td><td><b>${fmtTime(x.time)}</b></td><td>${i ? '+' + (x.time - win).toFixed(1) : ''}</td><td>${x.points}</td></tr>`).join('')}</table></div>
     ${gapChart(r.results)}
@@ -378,6 +380,15 @@ function gapChart(results) {
     <svg class="gapchart" viewBox="0 0 ${W} ${Math.max(H, labs[labs.length - 1].y + 14)}" role="img" aria-label="Gaps to the leader at each 500 metre mark">${grid}${lines}${text}</svg>`
 }
 
+function newHonours() {
+  const n = S.newHonours || []
+  return n.length ? `<div class="honours new">${n.map(id => `<span class="honour got">🏅 ${esc(L.HONOURS[id].name)}</span>`).join('')}</div>` : ''
+}
+function honoursBoard() {
+  const got = S.honours || {}, all = Object.entries(L.HONOURS)
+  return `<h3>Honours board <span class="tiny muted">${Object.keys(got).length} of ${all.length}</span></h3>
+    <div class="honours">${all.map(([id, h]) => `<span class="honour${got[id] ? ' got' : ''}" title="${esc(h.desc)}">${got[id] ? '🏅' : '○'} <b>${esc(h.name)}</b> <span class="tiny">${esc(h.desc)}${got[id] ? ' Season ' + got[id].season + '.' : ''}</span></span>`).join('')}</div>`
+}
 function sponsorPanel() {
   const g = S.sponsor
   if (!g) return ''
@@ -390,6 +401,7 @@ function seasonEnd() {
   return `<div class="panel" style="max-width:640px;margin:0 auto"><h2>Season ${S.season} is over</h2>
     <div class="result-place ${me === 0 ? 'good' : ''}">${me === 0 ? 'League champions!' : 'You finished ' + L.ordinal(me + 1)}</div>
     <table class="list">${t.map((r, i) => `<tr class="${r.isPlayer ? 'me' : ''}"><td>${i + 1}</td><td>${esc(r.name)}</td><td>${r.pts}</td></tr>`).join('')}</table>
+    ${newHonours()}
     ${S.awards && S.awards.length ? `<h3>Season awards</h3><div class="awards">${S.awards.map(a => `<div class="award${a.mine ? ' mine' : ''}"><div class="tiny muted">${esc(a.title)}</div><b>${esc(a.who)}</b><div class="tiny">${esc(a.why)}</div></div>`).join('')}</div>` : ''}
     ${S.sponsor && S.sponsor.met !== undefined ? `<div class="record ${S.sponsor.met ? '' : 'miss'}">${S.sponsor.met ? 'Sponsor goal met' : 'Sponsor goal missed'}: ${esc(S.sponsor.text)} Your cap next season is ${money(L.capOf(S, S.player))}.</div>` : ''}
     <p>Next season everyone is a year older, Rookies grow up, older rowers may retire, new graduates arrive, and your rivals get stronger.</p>
