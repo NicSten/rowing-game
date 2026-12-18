@@ -163,3 +163,28 @@ test('a rower left on the bench gets unhappy, asks to leave, then goes', () => {
   assert.ok(start > 20)
   assert.ok(s.player.roster.length >= 8)
 })
+
+test('sponsor goals are judged at season end and move the cap', () => {
+  const s = L.newGame(5)
+  const pool = s.draftPool.map(id => s.people[id])
+  L.toggleDraft(s, pool.find(p => p.kind === 'cox').id)
+  for (const p of pool.filter(p => p.kind === 'rower').sort((a, b) => a.salary - b.salary).slice(0, 9)) L.toggleDraft(s, p.id)
+  assert.ok(L.finishDraft(s))
+  assert.ok(s.sponsor && s.sponsor.text)
+  for (let w = 0; w < 6; w++) { const { cond, seed, boats } = L.prepareRace(s); L.applyResults(s, runRace(boats, cond, seed)) }
+  assert.equal(typeof s.sponsor.met, 'boolean')
+  assert.equal(L.capOf(s, s.player), L.CAP + (s.capBonus || 0))
+  assert.equal(L.capOf(s, s.clubs[0]), L.CAP)
+  if (s.sponsor.met) assert.equal(s.capBonus, L.SPONSOR_BONUS)
+  else assert.equal(s.capBonus, 0)
+  const old = s.sponsor.id
+  L.newSeason(s)
+  assert.notEqual(s.sponsor.id, old)
+  assert.equal(s.sponsor.met, undefined)
+  // every goal type can be set up and judged
+  for (let k = 0; k < 30; k++) {
+    const g = L.pickSponsorGoal(s, Math.random)
+    assert.ok(g.text.length > 10)
+    if (g.id === 'beat') assert.notEqual(g.club, 'YOU')
+  }
+})

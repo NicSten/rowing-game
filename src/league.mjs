@@ -3,6 +3,8 @@ import { rng, pick, between, clamp, makeRower, makeCox, resetIds, peekId, CLUBS,
 import { predict, PLANS, fmtTime } from './sim.mjs'
 
 export const CAP = 90000
+// The player's cap moves with sponsor goals; rival clubs always use CAP.
+export const capOf = (state, club) => club && club.isPlayer ? CAP + (state.capBonus || 0) : CAP
 export const MAX_ROWERS = 10
 export const DIFFICULTY = {
   easy: { name: 'Easy', desc: 'Rival clubs spend less and plan less.', capOff: -16000, step: 1500, iters: 0.4, grow: -0.15, lvl: 0, pool: 22 },
@@ -164,9 +166,10 @@ export function toggleDraft(state, id) {
 }
 export function finishDraft(state) {
   const club = state.player
-  if (lineupProblems(state, { ...club, seats: [1, 2, 3, 4, 5, 6, 7, 8] }).length || payroll(state, club) > CAP) return false
+  if (lineupProblems(state, { ...club, seats: [1, 2, 3, 4, 5, 6, 7, 8] }).length || payroll(state, club) > capOf(state, club)) return false
   suggestSeats(state, club)
   snapshot(state)
+  state.sponsor = pickSponsorGoal(state, rnd(state))
   state.draftPool = state.draftPool.filter(id => !club.roster.includes(id) && id !== club.cox)
   state.market = state.draftPool.slice()
   refreshMarket(state)
@@ -199,12 +202,12 @@ export function sign(state, id) {
   if (p.ovr0 == null) p.ovr0 = overall(p)
   if (p.kind === 'cox') {
     const old = club.cox ? P(state, club.cox).salary : 0
-    if (payroll(state, club) - old + p.salary > CAP) return 'That would put you over the salary cap.'
+    if (payroll(state, club) - old + p.salary > capOf(state, club)) return 'That would put you over the salary cap.'
     if (club.cox) state.market.push(club.cox)
     club.cox = id
   } else {
     if (club.roster.length >= MAX_ROWERS) return `Your squad is full (${MAX_ROWERS} rowers). Release someone first.`
-    if (payroll(state, club) + p.salary > CAP) return 'That would put you over the salary cap.'
+    if (payroll(state, club) + p.salary > capOf(state, club)) return 'That would put you over the salary cap.'
     club.roster.push(id)
   }
   state.market = state.market.filter(x => x !== id)
@@ -307,7 +310,7 @@ export function applyResults(state, race) {
   for (const c of state.clubs) for (const id of c.seats) { const p = P(state, id); p.fresh = clamp(p.fresh - 12, 0, 100) }
   state.log.unshift(`${reg.name}: ${club.name} finished ${ordinal(pIdx + 1)} (+${reg.results[pIdx].points} pts).`)
   state.week++
-  if (state.week >= state.regattas.length) { state.phase = 'done'; state.awards = seasonAwards(state); return }
+  if (state.week >= state.regattas.length) { state.phase = 'done'; state.awards = seasonAwards(state); judgeSponsor(state); return }
   weekly(state)
 }
 
@@ -435,6 +438,7 @@ export function newSeason(state) {
   refreshMarket(state)
   universityClass(state, r)
   snapshot(state)
+  state.sponsor = pickSponsorGoal(state, r)
   state.awards = null
   state.log.unshift(`Season ${state.season} begins.`)
 }
@@ -532,4 +536,44 @@ function retirements(state, r) {
 function universityClass(state, r) {
   for (let i = 0; i < 2; i++) state.market.push(freshRower(state, r, state.season).id)
   state.log.unshift('Two university graduates are on the market.')
+}
+
+// ---- Sponsor goals ----
+// Each season the club's sponsor sets one goal. Meet it and next season's cap
+// grows by SPONSOR_BONUS; miss it and some of that extra money goes away again.
+export const SPONSOR_BONUS = 4000
+export const SPONSOR_MAX = 16000
+const placeOf = (state, short) => table(state).findIndex(r => r.short === short) + 1
+const myPlaces = state => state.regattas.filter(g => g.results).map(g => g.results.findIndex(x => x.short === 'YOU') + 1)
+const SPONSOR_GOALS = {
+  top3: { text: () => 'Finish the season in the top 3.', check: s => placeOf(s, 'YOU') <= 3 },
+  win: { text: () => 'Win at least one regatta.', check: s => myPlaces(s).includes(1) },
+  podiums: { text: () => 'Finish on the podium (top 3) in at least three regattas.', check: s => myPlaces(s).filter(p => p <= 3).length >= 3 },
+  champ: { text: () => 'Finish in the top 3 at the League Championship.', check: s => myPlaces(s)[s.regattas.length - 1] <= 3 },
+  beat: { text: (s, g) => `Finish above ${allClubs(s).find(c => c.short === g.club).name} in the final table.`, check: (s, g) => placeOf(s, 'YOU') < placeOf(s, g.club) },
+}
+export function pickSponsorGoal(state, r) {
+  const last = state.sponsor && state.sponsor.id
+  const ids = Object.keys(SPONSOR_GOALS).filter(id => id !== last)
+  const id = pick(r, ids)
+  const g = { id }
+  if (id === 'beat') {
+    // a club that looks a bit stronger than yours right now
+    const cond = { wind: 0, water: 0 }
+    const field = allClubs(state).map(c => ({ c, t: predict(boatOf(state, c), cond) })).sort((a, b) => a.t - b.t)
+    const me = field.findIndex(f => f.c.isPlayer)
+    g.club = field[Math.max(0, me - 1)].c.isPlayer ? field[me + 1].c.short : field[Math.max(0, me - 1)].c.short
+  }
+  g.text = SPONSOR_GOALS[id].text(state, g)
+  return g
+}
+export function judgeSponsor(state) {
+  const g = state.sponsor
+  if (!g || g.met !== undefined) return
+  g.met = !!SPONSOR_GOALS[g.id].check(state, g)
+  const before = state.capBonus || 0
+  state.capBonus = g.met ? Math.min(SPONSOR_MAX, before + SPONSOR_BONUS) : Math.max(0, before - SPONSOR_BONUS / 2)
+  g.change = state.capBonus - before
+  state.log.unshift(g.met ? `The sponsor is pleased: goal met. Your cap grows to $${(capOf(state, state.player) / 1000).toFixed(1)}k next season.`
+    : `The sponsor's goal was missed.${g.change ? ` Your cap drops to $${(capOf(state, state.player) / 1000).toFixed(1)}k.` : ''}`)
 }

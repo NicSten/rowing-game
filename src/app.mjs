@@ -19,6 +19,8 @@ function load() {
     if (s && s.version === 1) {
       // saves from before club styles existed
       for (const c of s.clubs) if (!c.style) c.style = (CLUBS.find(x => x.short === c.short) || {}).style
+      // saves from before sponsor goals existed
+      if (!s.sponsor && s.phase === 'week') s.sponsor = L.pickSponsorGoal(s, Math.random)
       return s
     }
   } catch { }
@@ -71,10 +73,10 @@ function bondLines(p) {
   return L.bondsOf(S, p.id).map(b => `<div class="pk ${b.kind === 'friends' ? 'p' : 'q'}">${b.kind === 'friends' ? '♥ Friends with ' : '⚡ Rivals with '}${esc(b.other.name)}</div>`).join('')
 }
 function capBar(club) {
-  const pay = L.payroll(S, club)
-  return `<div class="bar"><span>Payroll <b>${money(pay)}</b> of ${money(L.CAP)}</span>
-    <div class="capbar"><u class="${pay > L.CAP ? 'over' : ''}" style="width:${Math.min(100, pay / L.CAP * 100)}%"></u></div>
-    <span class="${pay > L.CAP ? 'bad' : 'muted'}">${money(L.CAP - pay)} left</span></div>`
+  const pay = L.payroll(S, club), cap = L.capOf(S, club)
+  return `<div class="bar"><span>Payroll <b>${money(pay)}</b> of ${money(cap)}</span>
+    <div class="capbar"><u class="${pay > cap ? 'over' : ''}" style="width:${Math.min(100, pay / cap * 100)}%"></u></div>
+    <span class="${pay > cap ? 'bad' : 'muted'}">${money(cap - pay)} left</span></div>`
 }
 const condText = c => `${CONDITIONS.wind[c.wind]} · ${CONDITIONS.water[c.water]}`
 const prestigeText = n => ['', 'Club regatta', 'Big regatta', 'Major regatta'][n]
@@ -118,7 +120,7 @@ function draftScreen() {
   const sorters = { overall: (a, b) => overall(b) - overall(a), salary: (a, b) => a.salary - b.salary, power: (a, b) => (b.power || 0) - (a.power || 0), technique: (a, b) => (b.technique || 0) - (a.technique || 0), trait: (a, b) => a.trait.localeCompare(b.trait) }
   pool.sort(sorters[ui.draftSort])
   const n = club.roster.length, probs = L.lineupProblems(S, { ...club, seats: [1, 2, 3, 4, 5, 6, 7, 8] })
-  if (L.payroll(S, club) > L.CAP) probs.push('You are over the salary cap.')
+  if (L.payroll(S, club) > L.capOf(S, club)) probs.push('You are over the salary cap.')
   return `<div class="panel"><h2>The draft</h2>
     <p class="muted">Pick 8 to 10 rowers and 1 cox. Spare rowers let you rest people between regattas. Stay under the cap.</p>
     ${capBar(club)}
@@ -183,6 +185,7 @@ function boatScreen() {
         <div class="plans">${Object.entries(PLANS).map(([k, p]) => `<label class="${club.plan === k ? 'on' : ''}"><input type="radio" name="plan" data-c="plan" value="${k}" ${club.plan === k ? 'checked' : ''}><b>${p.name}</b> <span class="tiny muted">${p.desc}</span></label>`).join('')}</div>
         <p style="margin-top:12px"><button class="primary" data-a="raceday" style="width:100%;font-size:17px">Race day →</button></p>
       </div>
+      ${sponsorPanel()}
       <div class="panel"><h3>Crew report</h3>
         <div class="tiny">Chemistry <b class="${a.chem >= 0 ? 'good' : 'bad'}">${a.chem > 0 ? '+' : ''}${a.chem}</b> · Rhythm <b>${Math.round(a.rhythm)}</b> · Set <b>${Math.round(a.set)}</b> · Boat ${Math.round(a.mass)} kg</div>
         ${(() => { const w = seats.filter(p => p.fresh < 55 || p.morale < 40); return w.length ? `<p class="tiny bad">Watch: ${w.map(p => esc(first(p)) + (p.fresh < 55 ? ' is tired' : ' is unhappy')).join(', ')}.</p>` : '' })()}
@@ -272,6 +275,7 @@ function helpScreen() {
   return `<div class="panel help"><h2>How to play</h2>
   <p><b>The boat.</b> An eight has 8 rowers and a cox. Seat 8 is <b>stroke</b>: they set the rhythm, so put your best technician there. Seats 3 to 6 are the <b>engine room</b>, where power counts most. Seats 1 and 2, the <b>bow pair</b>, keep the boat level.</p>
   <p><b>Speed</b> comes from power for the boat's weight, technique, the stroke's rhythm, and how well the crew matches (similar technique and weight make a better "set"). Mood and freshness scale everyone's power.</p>
+  <p><b>Sponsor</b>: each season your sponsor sets one goal, shown on the Boat screen. Meet it and your salary cap grows next season; miss it and it shrinks a little.</p>
   <p><b>The bench</b>: rowers left out of the boat lose a little mood each race (a Prima Donna a lot, a Rookie hardly at all). One left out for a while with low mood asks for a seat, and leaves for the market if you keep them on the bench.</p>
   <p><b>Chemistry.</b> Neighbours affect each other. A Joker gets on with anyone, a Veteran calms a Rookie, two Hotheads argue, and very different weights or styles side by side cost speed. The crew report shows every effect live as you shuffle seats.</p>
   <p><b>Race day.</b> Pick a race plan. During the race you can call up to two <b>Power 10s</b> for a short surge, and set the pace: <b>Ease</b> saves energy, <b>Push</b> goes faster but burns it. Every crew burns energy, and an empty crew fades badly at the end. Watch the energy bar.</p>
@@ -298,12 +302,20 @@ function resultsScreen() {
     <p><button class="primary" data-a="continue">${S.phase === 'done' ? 'See the final table' : 'Back to the boathouse'}</button></p></div>`
 }
 
+function sponsorPanel() {
+  const g = S.sponsor
+  if (!g) return ''
+  const bonus = S.capBonus || 0
+  return `<div class="panel sponsor"><h3>Sponsor's goal</h3><p><b>${esc(g.text)}</b></p>
+    <p class="tiny muted">Meet it and your cap grows by ${money(L.SPONSOR_BONUS)} next season (up to ${money(L.CAP + L.SPONSOR_MAX)}). Miss it and it shrinks by ${money(L.SPONSOR_BONUS / 2)}.${bonus ? ` Sponsor money so far: +${money(bonus)}.` : ''}</p></div>`
+}
 function seasonEnd() {
   const t = L.table(S), me = t.findIndex(r => r.isPlayer)
   return `<div class="panel" style="max-width:640px;margin:0 auto"><h2>Season ${S.season} is over</h2>
     <div class="result-place ${me === 0 ? 'good' : ''}">${me === 0 ? 'League champions!' : 'You finished ' + L.ordinal(me + 1)}</div>
     <table class="list">${t.map((r, i) => `<tr class="${r.isPlayer ? 'me' : ''}"><td>${i + 1}</td><td>${esc(r.name)}</td><td>${r.pts}</td></tr>`).join('')}</table>
     ${S.awards && S.awards.length ? `<h3>Season awards</h3><div class="awards">${S.awards.map(a => `<div class="award${a.mine ? ' mine' : ''}"><div class="tiny muted">${esc(a.title)}</div><b>${esc(a.who)}</b><div class="tiny">${esc(a.why)}</div></div>`).join('')}</div>` : ''}
+    ${S.sponsor && S.sponsor.met !== undefined ? `<div class="record ${S.sponsor.met ? '' : 'miss'}">${S.sponsor.met ? 'Sponsor goal met' : 'Sponsor goal missed'}: ${esc(S.sponsor.text)} Your cap next season is ${money(L.capOf(S, S.player))}.</div>` : ''}
     <p>Next season everyone is a year older, Rookies grow up, older rowers may retire, new graduates arrive, and your rivals get stronger.</p>
     <button class="primary" data-a="nextseason">Start season ${S.season + 1}</button></div>`
 }
@@ -424,7 +436,7 @@ function quickPick() {
   club.roster = rowers.slice(0, 9).map(p => p.id)
   for (let k = 0; k < 40; k++) {
     const mine = club.roster.map(id => S.people[id]).sort((a, b) => overall(a) - overall(b))
-    const spare = L.CAP - L.payroll(S, club)
+    const spare = L.capOf(S, club) - L.payroll(S, club)
     const up = rowers.filter(p => !club.roster.includes(p.id) && overall(p) > overall(mine[0]) && p.salary <= mine[0].salary + spare).sort((a, b) => overall(b) - overall(a))[0]
     if (!up) break
     club.roster = club.roster.map(id => id === mine[0].id ? up.id : id)
