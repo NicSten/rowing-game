@@ -387,12 +387,24 @@ function helpScreen() {
   <label class="small filebtn">Load a backup<input type="file" class="loadsave vh" accept=".json,application/json"></label></p></div>`
 }
 
+// How close it was: the margin to the crews either side, and a photo finish under 0.15 s.
+function marginLine(res, me) {
+  const t = res[me].time, gap = x => Math.abs(x).toFixed(x < 1 ? 2 : 1)
+  const ahead = me > 0 ? res[me - 1] : null, behind = res[me + 1]
+  const photo = [ahead, behind].find(o => o && Math.abs(o.time - t) < 0.15)
+  const parts = []
+  if (me === 0 && behind) parts.push(`Won by ${gap(behind.time - t)} s from ${esc(behind.name)}`)
+  if (ahead) parts.push(`${gap(t - ahead.time)} s behind ${esc(ahead.name)}`)
+  if (me > 0 && behind) parts.push(`${gap(behind.time - t)} s ahead of ${esc(behind.name)}`)
+  return `${photo ? `<div class="record${photo === ahead ? ' miss' : ''}">Photo finish: ${photo === ahead ? `${esc(photo.name)} just held you off` : `you just held off ${esc(photo.name)}`}</div>` : ''}<p class="tiny">${parts.join(', ')}.</p>`
+}
 function resultsScreen() {
   const r = ui.results
   const me = r.results.findIndex(x => x.short === 'YOU')
   const win = r.results[0].time
   return `<div class="panel" style="max-width:760px;margin:0 auto"><h2>${esc(r.name)} result</h2>
     <div class="result-place ${me < 3 ? 'good' : me > 4 ? 'bad' : ''}">${L.ordinal(me + 1)} place · +${r.results[me].points} pts</div>
+    ${marginLine(r.results, me)}
     <p class="muted">${condText(r.cond)}${r.changed ? ' (the wind changed on race day)' : ''}${r.shift ? `, turning to ${CONDITIONS.wind[r.shift].toLowerCase()} partway through the race` : ''}${S.lastPrize ? ` · ${money(S.lastPrize)} prize money (club funds now ${money(S.funds)})` : ''}</p>
     ${ui.replay ? '<p><button class="small" data-a="replay">Watch the race again</button></p>' : ''}
     ${S.offer && S.people[S.offer.id] ? `<p class="tiny derby">A rival club has made an offer for <b>${esc(S.people[S.offer.id].name)}</b>. See the Boat tab.</p>` : ''}
