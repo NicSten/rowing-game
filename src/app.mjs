@@ -13,7 +13,17 @@ const money = n => '$' + (n / 1000).toFixed(1) + 'k'
 const first = p => p.name.split(' ')[0]
 
 function load() { try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.version === 1) return s } catch { } return null }
-function save() { if (S) localStorage.setItem(KEY, JSON.stringify(S)) }
+function save() { try { if (S) localStorage.setItem(KEY, JSON.stringify(S)) } catch { } }
+// in-page yes/no box (window.confirm is blocked in some embedded frames)
+function ask(text, yes, onYes) {
+  const d = document.createElement('div')
+  d.className = 'modal'
+  d.innerHTML = `<div class="box"><p>${esc(text)}</p><div class="bar"><button class="cancel">Cancel</button><button class="primary ok">${esc(yes)}</button></div></div>`
+  document.body.append(d)
+  d.querySelector('.cancel').onclick = () => d.remove()
+  d.querySelector('.ok').onclick = () => { d.remove(); onYes(); render() }
+  d.querySelector('.ok').focus()
+}
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 2600) }
 
 // ---------- pieces ----------
@@ -315,6 +325,8 @@ function startRace() {
   view.start()
 }
 
+function newGame() { S = null; ui.results = null; ui.race = false; try { localStorage.removeItem(KEY) } catch { } }
+
 // ---------- events ----------
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-a]')
@@ -323,8 +335,8 @@ document.addEventListener('click', e => {
   switch (a) {
     case 'start': S = L.newGame(Date.now() % 1e9, ($('#clubname').value || 'Your Club').trim(), (document.querySelector('[name=diff]:checked') || {}).value || 'normal'); ui.tab = 'boat'; break
     case 'newgame':
-      if (S && !confirm('Start a new game? Your current season will be lost.')) return
-      S = null; ui.results = null; ui.race = false; localStorage.removeItem(KEY); break
+      if (S) return ask('Start a new game? Your current season will be lost.', 'Start over', newGame)
+      newGame(); break
     case 'tab': ui.tab = el.dataset.tab; ui.sel = null; break
     case 'tab-market': ui.tab = 'market'; break
     case 'scout': e.preventDefault(); ui.scout = el.dataset.short; save(); render(); if (ui.scout) setTimeout(() => $('#scout')?.scrollIntoView?.({ behavior: 'smooth' }), 0); return
@@ -344,7 +356,7 @@ document.addEventListener('click', e => {
     case 'suggest': L.suggestSeats(S, S.player); toast('The coach set a lineup. You can probably beat it.'); break
     case 'raceday': save(); startRace(); return
     case 'sign': { const err = L.sign(S, id); toast(err || 'Signed ' + S.people[id].name); break }
-    case 'release': { const p = S.people[id]; if (!confirm(`Release ${p.name}?`)) return; const err = L.release(S, id); if (err) toast(err); break }
+    case 'release': { const p = S.people[id]; return ask(`Release ${p.name}? They go back on the market.`, 'Release', () => { const err = L.release(S, id); if (err) toast(err); save() }) }
     case 'continue': ui.results = null; ui.tab = 'boat'; break
     case 'nextseason': L.newSeason(S); ui.tab = 'boat'; break
     case 'none': return

@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Swing League</title>
+<meta name="claude:search" content="Swing League is a rowing management game. You draft eight rowers and a cox under a salary cap, set the seat order, and race a season of 2,000 m regattas against computer crews in an animated race. Rowers have personalities with perks and quirks, like fantasy sports for rowing.">
 <meta name="description" content="Build an eight, find its swing, and win the season.">
 <meta name="theme-color" content="#0e2a47">
 <link rel="manifest" href="manifest.webmanifest">
@@ -17,7 +18,7 @@
 <div id="toast" role="status" aria-live="polite"></div>
 <script type="module" src="src/app.mjs"></script>
 <script>
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js')
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {})
 </script>
 </body>
 </html>
