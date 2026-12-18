@@ -342,3 +342,17 @@ test('a mid-race wind shift slows a crew that rows into it', () => {
   assert.equal(windy.cond.wind, 'head')
   assert.ok(windy.boats[0].events.some(e => e.wind === 'head'))
 })
+
+test('each race names a rower of the race from your boat', () => {
+  const s = L.newGame(23)
+  const pool = s.draftPool.map(id => s.people[id])
+  L.toggleDraft(s, pool.find(p => p.kind === 'cox').id)
+  for (const p of pool.filter(p => p.kind === 'rower').sort((a, b) => a.salary - b.salary).slice(0, 8)) L.toggleDraft(s, p.id)
+  assert.ok(L.finishDraft(s))
+  for (let w = 0; w < 6; w++) { const { cond, seed, boats } = L.prepareRace(s); L.applyResults(s, runRace(boats, cond, seed)) }
+  const stars = s.player.roster.map(id => s.people[id].stats?.stars || 0)
+  assert.equal(stars.reduce((a, b) => a + b, 0), 6)
+  assert.ok(s.lastStar && s.lastStar.seat >= 1 && s.lastStar.seat <= 8)
+  assert.ok(s.awards.some(a => a.title === 'Crew MVP' && /rower of the race/.test(a.why)))
+  console.log('stars spread', stars.filter(Boolean).length)
+})

@@ -294,6 +294,7 @@ export function applyResults(state, race) {
     if (pIdx === 0) p.stats.wins++
     if (pIdx < 3) p.stats.podiums++
   }
+  starOfRace(state, order[pIdx])
   raceHonours(state, order, pIdx)
   derbyResult(state, order, pIdx)
   // neighbours in the boat gel a little more with every race together
@@ -502,13 +503,25 @@ export function seasonAwards(state) {
   const seasonRaces = p => (p.stats ? p.stats.races : 0) - (p.statsAtStart ? p.statsAtStart.races : 0)
   const iron = crew.slice().sort((a, b) => seasonRaces(b) - seasonRaces(a) || overall(b) - overall(a))[0]
   if (iron && seasonRaces(iron) > 0) aw.push({ title: 'Iron seat', who: iron.name, why: `rowed ${seasonRaces(iron)} of ${state.regattas.length} races`, mine: true })
-  const mvp = crew.filter(p => club.seats.includes(p.id)).sort((a, b) => overall(b) - overall(a))[0]
-  if (mvp) aw.push({ title: 'Crew MVP', who: mvp.name, why: `the top-rated rower in your boat (${overall(mvp)})`, mine: true })
+  const seasonStars = p => ((p.stats && p.stats.stars) || 0) - ((p.statsAtStart && p.statsAtStart.stars) || 0)
+  const mvp = crew.slice().sort((a, b) => seasonStars(b) - seasonStars(a) || overall(b) - overall(a))[0]
+  if (mvp && seasonStars(mvp) > 0) aw.push({ title: 'Crew MVP', who: mvp.name, why: `rower of the race ${seasonStars(mvp)} time${seasonStars(mvp) > 1 ? 's' : ''} this season`, mine: true })
   const fav = crew.slice().sort((a, b) => b.morale - a.morale)[0]
   if (fav) aw.push({ title: 'Boathouse favourite', who: fav.name, why: `the happiest rower in the club`, mine: true })
   state.history = state.history || []
   state.history.push({ season: state.season, place: me + 1, pts: t[me].pts, champion: t[0].name })
   return aw
+}
+
+// Rower of the race: whoever pulled hardest for their seat on the day, with a little left in the tank.
+export function starOfRace(state, me) {
+  const R = me.boat.rowers
+  const score = R.map((p, i) => p.power * me.a.seatMult[i] * me.form[i] * (p.injured ? 0.85 : 1) * (0.85 + 0.15 * me.energy[i] / 100) + 0.25 * p.technique)
+  const i = score.indexOf(Math.max(...score))
+  const p = P(state, state.player.seats[i])
+  p.stats.stars = (p.stats.stars || 0) + 1
+  p.morale = clamp(p.morale + 4, 0, 100)
+  state.lastStar = { name: p.name, seat: i + 1 }
 }
 
 // ---- Retirements and new rookies (new season) ----
@@ -577,7 +590,7 @@ export function contractTalks(state) {
   if (happy.length) news.push(`Happy to stay: ${happy.join(', ')} signed on for 10% less than their market rate.`)
   if (grumpy.length) news.push(`Asking for more: ${grumpy.join(', ')} wanted 12% over their market rate to stay.`)
   const over = payroll(state, club) - capOf(state, club)
-  if (over > 0) news.push(`New contracts put you ${'$' + over.toLocaleString('en-US')} over the cap. Release someone in the Market before the first race.`)
+  if (over > 0) news.push(`New contracts put you ${'$' + over.toLocaleString('en-US')} over the cap. You can still race, but you can't sign anyone until you're back under.`)
   state.retired = (state.retired || []).concat(news)
   for (const t of news.slice().reverse()) state.log.unshift(t)
 }

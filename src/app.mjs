@@ -75,7 +75,7 @@ function benchLine(p) {
 function careerLine(p) {
   const c = p.stats
   if (!c || !c.races || !S.player.roster.concat(S.player.cox).includes(p.id)) return ''
-  return `<div class="tiny muted">${c.races} race${c.races > 1 ? 's' : ''} · ${c.wins} win${c.wins === 1 ? '' : 's'} · ${c.podiums} podium${c.podiums === 1 ? '' : 's'}</div>`
+  return `<div class="tiny muted">${c.races} race${c.races > 1 ? 's' : ''} · ${c.wins} win${c.wins === 1 ? '' : 's'} · ${c.podiums} podium${c.podiums === 1 ? '' : 's'}${c.stars ? ` · ${c.stars}× rower of the race` : ''}</div>`
 }
 function bondLines(p) {
   return L.bondsOf(S, p.id).map(b => `<div class="pk ${b.kind === 'friends' ? 'p' : 'q'}">${b.kind === 'friends' ? '♥ Friends with ' : '⚡ Rivals with '}${esc(b.other.name)}</div>`).join('')
@@ -327,6 +327,7 @@ function helpScreen() {
   <p><b>Boathouse upgrades</b>: every regatta pays prize money into club funds. On the Squad tab you can spend it on a faster boat, a gym for better training, or a physio who prevents and heals injuries.</p>
   <p><b>Derby</b>: each season one rival club is your derby rival. Finishing ahead of them lifts the whole squad's mood, and finishing behind them dents it.</p>
   <p><b>Sponsor</b>: each season your sponsor sets one goal, shown on the Boat screen. Meet it and your salary cap grows next season; miss it and it shrinks a little.</p>
+  <p><b>Rower of the race</b>: after every regatta the rower who pulled hardest for their seat gets a mood boost. Whoever wins it most often is the season's Crew MVP.</p>
   <p><b>New contracts</b>: at the start of each season every salary is reset to the rower's market rate. Rowers in a good mood (70 or more) sign on for 10% less, and unhappy ones (under 35) ask for 12% more, so keeping the squad happy saves cap money.</p>
   <p><b>The bench</b>: rowers left out of the boat lose a little mood each race (a Prima Donna a lot, a Rookie hardly at all). One left out for a while with low mood asks for a seat, and leaves for the market if you keep them on the bench.</p>
   <p><b>Chemistry.</b> Neighbours affect each other. A Joker gets on with anyone, a Veteran calms a Rookie, two Hotheads argue, and very different weights or styles side by side cost speed. The crew report shows every effect live as you shuffle seats.</p>
@@ -350,6 +351,7 @@ function resultsScreen() {
   return `<div class="panel" style="max-width:760px;margin:0 auto"><h2>${esc(r.name)} result</h2>
     <div class="result-place ${me < 3 ? 'good' : me > 4 ? 'bad' : ''}">${L.ordinal(me + 1)} place · +${r.results[me].points} pts</div>
     <p class="muted">${condText(r.cond)}${r.changed ? ' (the wind changed on race day)' : ''}${r.shift ? `, turning to ${CONDITIONS.wind[r.shift].toLowerCase()} partway through the race` : ''}${S.lastPrize ? ` · ${money(S.lastPrize)} prize money (club funds now ${money(S.funds)})` : ''}</p>
+    ${S.lastStar ? `<p class="tiny">Rower of the race: <b>${esc(S.lastStar.name)}</b> in seat ${S.lastStar.seat}. Their mood is up.</p>` : ''}
     ${S.lastDerby ? `<div class="record ${S.lastDerby.won ? '' : 'miss'}">${S.lastDerby.won ? 'Derby won: you beat ' : 'Derby lost to '}${esc(S.lastDerby.name)}</div>` : ''}
     ${S.records && S.records.best && r.record ? `<div class="record">New club record: ${fmtTime(S.records.best.time)}</div>` : ''}
     ${newHonours()}
