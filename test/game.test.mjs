@@ -486,3 +486,22 @@ test('talking to the crew lands by personality and result', () => {
   assert.equal(L.talkEffect('demand', b, 1), -4)
   assert.equal(L.talkEffect('calm', { trait: 'veteran' }, 5), 6)
 })
+
+test('rowers who retire from your club become club legends', () => {
+  const s = L.newGame(52)
+  const pool = s.draftPool.map(id => s.people[id])
+  L.toggleDraft(s, pool.find(p => p.kind === 'cox').id)
+  for (const p of pool.filter(p => p.kind === 'rower').sort((a, b) => a.salary - b.salary).slice(0, 9)) L.toggleDraft(s, p.id)
+  assert.ok(L.finishDraft(s))
+  const old = s.people[s.player.roster[0]]
+  old.age = 40; old.stats = { races: 14, wins: 3, podiums: 7, stars: 2 }
+  const young = s.people[s.player.roster[1]]
+  young.age = 36; young.stats = { races: 0, wins: 0, podiums: 0 }
+  s.phase = 'done'
+  L.newSeason(s)
+  assert.ok(!s.player.roster.includes(old.id))
+  const leg = (s.legends || []).find(x => x.name === old.name)
+  assert.ok(leg)
+  assert.equal(leg.races, 14); assert.equal(leg.stars, 2); assert.equal(leg.season, 2)
+  assert.ok(!(s.legends || []).some(x => x.name === young.name))
+})

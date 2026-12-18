@@ -334,11 +334,17 @@ function friendlyPanel() {
 }
 function clubRecords() {
   const rec = S.records || {}, h = S.history || []
-  if (!rec.best && !h.length) return ''
+  if (!rec.best && !h.length && !(S.legends || []).length) return ''
   return `<h3>Club records</h3><ul class="notes tiny">
     ${rec.best ? `<li>Your fastest 2k: <b>${fmtTime(rec.best.time)}</b>, ${esc(rec.best.regatta)}, season ${rec.best.season} (${esc(condText(rec.best.cond))})</li>` : ''}
     ${rec.league ? `<li>League record: <b>${fmtTime(rec.league.time)}</b> by ${esc(rec.league.club)}, ${esc(rec.league.regatta)}, season ${rec.league.season}</li>` : ''}
-    ${h.map(x => `<li>Season ${x.season}: you finished ${L.ordinal(x.place)} with ${x.pts} pts${x.place === 1 ? ' 🏆' : ` (champions: ${esc(x.champion)})`}</li>`).join('')}</ul>`
+    ${h.map(x => `<li>Season ${x.season}: you finished ${L.ordinal(x.place)} with ${x.pts} pts${x.place === 1 ? ' 🏆' : ` (champions: ${esc(x.champion)})`}</li>`).join('')}</ul>${legends()}`
+}
+// Rowers who retired in the club's colours, most races first.
+function legends() {
+  const list = (S.legends || []).slice().sort((a, b) => b.races - a.races || b.wins - a.wins).slice(0, 10)
+  if (!list.length) return ''
+  return `<h3>Club legends</h3><ul class="notes tiny">${list.map(x => `<li><b>${esc(x.name)}</b> (${esc(TRAITS[x.trait] ? TRAITS[x.trait].name : '')}), retired at ${x.age} after season ${x.season - 1}: ${x.races} races, ${x.wins} win${x.wins === 1 ? '' : 's'}, ${x.podiums} podium${x.podiums === 1 ? '' : 's'}${x.stars ? `, ${x.stars}× rower of the race` : ''}</li>`).join('')}</ul>`
 }
 
 function styleName(short) {

@@ -687,6 +687,11 @@ function retirements(state, r) {
     for (const id of left) {
       const p = P(state, id)
       if (mine) state.retired.push(`${p.name} retires at ${p.age}${p.stats ? ` after ${p.stats.races} races and ${p.stats.wins} wins for the club` : ''}.`)
+      if (mine && p.stats && p.stats.races) {
+        // the club remembers everyone who retired in its colours
+        state.legends = state.legends || []
+        state.legends.push({ name: p.name, trait: p.trait, age: p.age, season: state.season, races: p.stats.races, wins: p.stats.wins, podiums: p.stats.podiums, stars: p.stats.stars || 0 })
+      }
       else state.log.unshift(`${p.name} of ${c.name} retires at ${p.age}.`)
       delete c.training[id]
     }

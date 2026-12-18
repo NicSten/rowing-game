@@ -18,6 +18,7 @@ A rowing management game. Draft an eight (8 rowers and a cox) under a salary cap
 - **Replays:** watch the last race again, with your own calls played back.
 - **Race chart:** every result shows how far each crew was behind the leader at each 500 m mark.
 - **Commentary and sound:** a live commentary ticker, a start horn, stroke splashes and Power 10 calls (with a mute button).
+- **Club legends:** rowers who retire in your colours are listed on the League tab with their career numbers.
 - **Season:** points 10-8-6-5-4-3-2-1, the Championship counts double. Season awards, club records and career stats for every rower. Then a new season: everyone ages, Rookies grow up, older rowers retire, new graduates arrive and rivals get stronger. On Normal and Hard, rival clubs also buy faster boats as the seasons go by.
 - **Rower of the race:** after every regatta one of your rowers gets the nod and a mood boost; the most-named is the season's Crew MVP.
 - **Talk to the crew:** after each race, praise them, demand more or keep it calm. Each personality takes it differently, and the result matters.
