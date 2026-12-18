@@ -171,7 +171,8 @@ export function stepRace(race, dt = 0.25) {
       if (p.trait === 'closer') tm = s.dist >= 1500 ? 1.12 : s.dist < 500 ? 0.94 : 1
       if (p.trait === 'hothead' && s.dist < 300) tm = 1.12
       const moraleM = 0.94 + 0.12 * (p.morale ?? 65) / 100
-      const out = p.power * a.seatMult[i] * tm * moraleM * s.form[i] * enM * e
+      const hurt = p.injured ? 0.85 : 1 // rowing through a niggle
+      const out = p.power * a.seatMult[i] * tm * moraleM * s.form[i] * enM * e * hurt
       P += out * SEAT_POWER[i]; wsum += SEAT_POWER[i]
     }
     P /= wsum

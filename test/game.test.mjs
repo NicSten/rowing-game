@@ -188,3 +188,27 @@ test('sponsor goals are judged at season end and move the cap', () => {
     if (g.id === 'beat') assert.notEqual(g.club, 'YOU')
   }
 })
+
+test('rowing exhausted can injure, injured rowers are slower and heal on the bench', () => {
+  const s = L.newGame(8)
+  const pool = s.draftPool.map(id => s.people[id])
+  L.toggleDraft(s, pool.find(p => p.kind === 'cox').id)
+  for (const p of pool.filter(p => p.kind === 'rower').sort((a, b) => a.salary - b.salary).slice(0, 10)) L.toggleDraft(s, p.id)
+  assert.ok(L.finishDraft(s))
+  const before = predict(L.boatOf(s, s.player), L.raceCond(s))
+  s.people[s.player.seats[4]].injured = 1
+  assert.ok(predict(L.boatOf(s, s.player), L.raceCond(s)) > before + 0.3, 'an injured rower slows the boat')
+  delete s.people[s.player.seats[4]].injured
+  for (const id of s.player.seats) s.people[id].fresh = 5
+  const { cond, seed, boats } = L.prepareRace(s)
+  L.applyResults(s, runRace(boats, cond, seed))
+  const hurt = s.player.roster.filter(id => s.people[id].injured)
+  assert.ok(hurt.length >= 2, 'exhausted crews pick up injuries')
+  assert.ok(s.events.some(e => /niggle/.test(e.text)))
+  const p = s.people[hurt[0]]
+  const n = p.injured
+  s.player.seats = s.player.seats.map(id => id === p.id ? s.player.roster.find(x => !s.player.seats.includes(x)) : id)
+  const r2 = L.prepareRace(s)
+  L.applyResults(s, runRace(r2.boats, r2.cond, r2.seed))
+  assert.equal(p.injured, n - 1, 'heals while resting')
+})

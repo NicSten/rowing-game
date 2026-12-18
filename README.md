@@ -10,7 +10,7 @@ A rowing management game. Draft an eight (8 rowers and a cox) under a salary cap
 - **Personalities:** every rower has one of 13 personalities with a perk and a quirk (Closer, Metronome, Hothead, Joker, Diesel, Big Engine, Technician, Prima Donna, Rookie, Veteran, Stormrider, Captain, Lone Wolf). Neighbours affect each other through crew chemistry. Coxes have their own five.
 - **Friends and rivals:** some rowers know each other. Friends side by side row better; rivals next to each other cost speed.
 - **Race day:** a 2,000 m race with fatigue, wind, water, steering and a crew's form on the day, animated top-down. Pick a race plan, set the pace (ease, steady, push) and call up to two Power 10s.
-- **Between races:** per-rower training (power, technique, endurance, rest), mood, freshness, and a weekly transfer market that the rival clubs shop in too. Rowers left on the bench get restless and may ask to leave.
+- **Between races:** per-rower training (power, technique, endurance, rest), mood, freshness, and a weekly transfer market that the rival clubs shop in too. Rowers left on the bench get restless and may ask to leave. Racing exhausted rowers can injure them; injured rowers row at 85% and heal only on the bench.
 - **Head race:** the Spring Head is a time trial. Crews start 10 seconds apart and race the clock, and rivals are drawn on the clock beside you.
 - **Rival clubs:** each has a style (Technicians, Engine room, Sprinters and so on) that shapes who they sign and how they race. Scout them from the standings.
 - **Commentary and sound:** a live commentary ticker, a start horn, stroke splashes and Power 10 calls (with a mute button).

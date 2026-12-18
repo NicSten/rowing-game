@@ -60,6 +60,7 @@ function personCard(p, { picked, sel, compact, action = 'pick', extra = '' } = {
 }
 function benchLine(p) {
   if (p.kind !== 'rower' || !S.player.roster.includes(p.id)) return ''
+  if (p.injured) return `<div class="tiny bad">Injured: rest ${p.injured} more race${p.injured > 1 ? 's' : ''} (rows at 85% until then)</div>`
   if (p.wantsOut) return '<div class="pk q">✋ Wants a seat or a move</div>'
   if ((p.benched || 0) >= 2) return `<div class="tiny bad">Left out ${p.benched} races running</div>`
   return ''
@@ -188,7 +189,7 @@ function boatScreen() {
       ${sponsorPanel()}
       <div class="panel"><h3>Crew report</h3>
         <div class="tiny">Chemistry <b class="${a.chem >= 0 ? 'good' : 'bad'}">${a.chem > 0 ? '+' : ''}${a.chem}</b> · Rhythm <b>${Math.round(a.rhythm)}</b> · Set <b>${Math.round(a.set)}</b> · Boat ${Math.round(a.mass)} kg</div>
-        ${(() => { const w = seats.filter(p => p.fresh < 55 || p.morale < 40); return w.length ? `<p class="tiny bad">Watch: ${w.map(p => esc(first(p)) + (p.fresh < 55 ? ' is tired' : ' is unhappy')).join(', ')}.</p>` : '' })()}
+        ${(() => { const w = seats.filter(p => p.injured || p.fresh < 55 || p.morale < 40); return w.length ? `<p class="tiny bad">Watch: ${w.map(p => esc(first(p)) + (p.injured ? ' is injured' : p.fresh < 55 ? ' is tired' : ' is unhappy')).join(', ')}.</p>` : '' })()}
         ${good.length ? `<ul class="notes good tiny">${good.map(n => `<li>${esc(n.who)}: ${esc(n.text)}</li>`).join('')}</ul>` : ''}
         ${bad.length ? `<ul class="notes bad tiny">${bad.map(n => `<li>${esc(n.who)}: ${esc(n.text)}</li>`).join('')}</ul>` : ''}
         <h3>Predicted times in these conditions</h3>
@@ -274,7 +275,7 @@ function scoutPanel() {
 function helpScreen() {
   return `<div class="panel help"><h2>How to play</h2>
   <p><b>The boat.</b> An eight has 8 rowers and a cox. Seat 8 is <b>stroke</b>: they set the rhythm, so put your best technician there. Seats 3 to 6 are the <b>engine room</b>, where power counts most. Seats 1 and 2, the <b>bow pair</b>, keep the boat level.</p>
-  <p><b>Speed</b> comes from power for the boat's weight, technique, the stroke's rhythm, and how well the crew matches (similar technique and weight make a better "set"). Mood and freshness scale everyone's power.</p>
+  <p><b>Speed</b> comes from power for the boat's weight, technique, the stroke's rhythm, and how well the crew matches (similar technique and weight make a better "set"). Mood and freshness scale everyone's power. Racing a rower whose freshness is below 40 can injure them: an injured rower rows at 85% and only heals while resting on the bench.</p>
   <p><b>Sponsor</b>: each season your sponsor sets one goal, shown on the Boat screen. Meet it and your salary cap grows next season; miss it and it shrinks a little.</p>
   <p><b>The bench</b>: rowers left out of the boat lose a little mood each race (a Prima Donna a lot, a Rookie hardly at all). One left out for a while with low mood asks for a seat, and leaves for the market if you keep them on the bench.</p>
   <p><b>Chemistry.</b> Neighbours affect each other. A Joker gets on with anyone, a Veteran calms a Rookie, two Hotheads argue, and very different weights or styles side by side cost speed. The crew report shows every effect live as you shuffle seats.</p>

@@ -119,7 +119,7 @@ export function boatOf(state, club) {
 // Coach's quick lineup: stroke = best rhythm, engine room = power, bow pair = technique.
 export function suggestSeats(state, club) {
   const avail = club.roster.map(id => P(state, id)).sort((a, b) => score(b) - score(a)).slice(0, 8)
-  function score(p) { return overall(p) * (0.6 + 0.4 * p.fresh / 100) }
+  function score(p) { return overall(p) * (0.6 + 0.4 * p.fresh / 100) * (p.injured ? 0.6 : 1) }
   const take = f => { avail.sort((a, b) => f(b) - f(a)); return avail.shift() }
   const seats = new Array(8)
   seats[7] = take(p => p.technique + (p.trait === 'metronome' ? 15 : 0) + (p.trait === 'diva' ? 10 : 0))
@@ -299,11 +299,26 @@ export function applyResults(state, race) {
     if (p.trait === 'hothead') d *= 2
     p.morale = clamp(p.morale + d, 0, 100)
     if (club.seats.includes(id)) { p.fresh = clamp(p.fresh - 12, 0, 100); p.benched = 0 }
+    else if (p.injured) p.injured--
     else {
       // left out: most rowers mind a bit, Prima Donnas mind a lot, Rookies and Lone Wolves shrug
       p.benched = (p.benched || 0) + 1
       const hurt = { diva: 8, rookie: 1, lone: 1, veteran: 2 }[p.trait] ?? 4
       p.morale = clamp(p.morale - hurt, 0, 100)
+    }
+  }
+  // Rowing very tired can bring on a small injury. Rowing injured keeps it from healing.
+  const hurtNews = []
+  const ir = rnd(state)
+  for (const id of club.seats) {
+    const p = P(state, id)
+    if (p.injured || p.fresh >= 40) continue
+    let chance = (40 - p.fresh) / 80
+    if (p.trait === 'veteran' || p.trait === 'diesel') chance /= 2
+    if (ir() < chance) {
+      p.injured = ir() < 0.4 ? 2 : 1
+      hurtNews.push({ good: false, text: `${p.name} picked up a niggle from rowing tired. Rest them for ${p.injured} race${p.injured > 1 ? 's' : ''}, or they row at 85% and it won't heal.` })
+      state.log.unshift(`${p.name} is injured.`)
     }
   }
   // AI crews tire a little too
@@ -312,6 +327,7 @@ export function applyResults(state, race) {
   state.week++
   if (state.week >= state.regattas.length) { state.phase = 'done'; state.awards = seasonAwards(state); judgeSponsor(state); return }
   weekly(state)
+  state.events = [...hurtNews, ...(state.events || [])]
 }
 
 export function weekly(state) {
@@ -391,7 +407,7 @@ function crewEvents(state, r) {
   }
   // unhappy bench rowers ask to leave, then go if nothing changes
   for (const p of squad) {
-    if (p.kind !== 'rower' || club.seats.includes(p.id) || (p.benched || 0) < 2 || p.morale >= 25) { p.wantsOut = false; continue }
+    if (p.kind !== 'rower' || p.injured || club.seats.includes(p.id) || (p.benched || 0) < 2 || p.morale >= 25) { p.wantsOut = false; continue }
     if (p.wantsOut && club.roster.length > 8 && r() < 0.6) {
       club.roster = club.roster.filter(x => x !== p.id)
       delete club.training[p.id]
