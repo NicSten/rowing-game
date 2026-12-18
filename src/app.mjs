@@ -348,7 +348,7 @@ function resultsScreen() {
   const win = r.results[0].time
   return `<div class="panel" style="max-width:760px;margin:0 auto"><h2>${esc(r.name)} result</h2>
     <div class="result-place ${me < 3 ? 'good' : me > 4 ? 'bad' : ''}">${L.ordinal(me + 1)} place · +${r.results[me].points} pts</div>
-    <p class="muted">${condText(r.cond)}${r.changed ? ' (the wind changed on race day)' : ''}${S.lastPrize ? ` · ${money(S.lastPrize)} prize money (club funds now ${money(S.funds)})` : ''}</p>
+    <p class="muted">${condText(r.cond)}${r.changed ? ' (the wind changed on race day)' : ''}${r.shift ? `, turning to ${CONDITIONS.wind[r.shift].toLowerCase()} partway through the race` : ''}${S.lastPrize ? ` · ${money(S.lastPrize)} prize money (club funds now ${money(S.funds)})` : ''}</p>
     ${S.lastDerby ? `<div class="record ${S.lastDerby.won ? '' : 'miss'}">${S.lastDerby.won ? 'Derby won: you beat ' : 'Derby lost to '}${esc(S.lastDerby.name)}</div>` : ''}
     ${S.records && S.records.best && r.record ? `<div class="record">New club record: ${fmtTime(S.records.best.time)}</div>` : ''}
     ${newHonours()}
@@ -468,7 +468,7 @@ function startRace(friendly) {
         render(); setTimeout(() => $('#friendly')?.scrollIntoView?.(), 0); return
       }
       L.applyResults(S, race)
-      ui.results = { ...S.regattas[S.week - 1], cond, changed: reg.changed, story: com.lines.map(l => ({ text: l.text, kind: l.kind })) }
+      ui.results = { ...S.regattas[S.week - 1], cond, changed: reg.changed, shift: race.shift && race.shift.done ? race.shift.wind : null, story: com.lines.map(l => ({ text: l.text, kind: l.kind })) }
       ui.race = false
       save(); render(); try { window.scrollTo(0, 0) } catch { }
     },

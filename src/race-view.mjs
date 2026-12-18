@@ -1,5 +1,5 @@
 // Top-down animated race. Reads the sim state, never changes physics.
-import { stepRace, callPower10, COURSE, fmtTime, standing, adjDist, HEAD_SPEED } from './sim.mjs'
+import { stepRace, callPower10, COURSE, fmtTime, standing, adjDist, HEAD_SPEED, CONDITIONS } from './sim.mjs'
 
 const HULL = 17.5 // metres
 
@@ -197,6 +197,10 @@ export class RaceView {
     ctx.fillStyle = '#3a5677'; ctx.fillRect(52, 39, bw, 8)
     ctx.fillStyle = en > 35 ? '#2ecc71' : en > 18 ? '#ffd23f' : '#ff5a4a'; ctx.fillRect(52, 39, bw * en / 100, 8)
     if (me.p10 > 0) { ctx.fillStyle = '#ff7a1a'; ctx.font = 'bold 12px system-ui'; ctx.fillText('POWER 10', 60 + bw, 47) }
+    // the wind right now, lit up for a few seconds after it changes
+    const sh = race.shift, fresh = sh && sh.done && race.t - sh.t < 8
+    ctx.textAlign = 'right'; ctx.font = (fresh ? 'bold ' : '') + '11px system-ui'; ctx.fillStyle = fresh ? '#ffd23f' : '#cfe0f2'
+    ctx.fillText('Wind: ' + CONDITIONS.wind[race.cond.wind], W - 10, 47)
     ctx.textAlign = 'left'
   }
 }
