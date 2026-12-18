@@ -572,3 +572,22 @@ test('two busy seasons keep every roster and lineup legal', () => {
   }
   assert.equal(S.history.length, 2)
 })
+
+test('beating the tipped place lifts mood more than missing it', () => {
+  const s = L.newGame(21)
+  const pool = s.draftPool.map(id => s.people[id])
+  L.toggleDraft(s, pool.find(p => p.kind === 'cox').id)
+  for (const p of pool.filter(p => p.kind === 'rower').sort((a, b) => a.salary - b.salary).slice(0, 9)) L.toggleDraft(s, p.id)
+  assert.ok(L.finishDraft(s))
+  const { cond, seed, boats } = L.prepareRace(s)
+  assert.ok(s.tipped >= 1 && s.tipped <= 8)
+  const race = runRace(boats, cond, seed)
+  const place = race.boats.slice().sort((a, b) => a.finish - b.finish).findIndex(b => b.boat.isPlayer) + 1
+  const moodAfter = tip => {
+    const c = JSON.parse(JSON.stringify(s)); c.tipped = tip
+    L.applyResults(c, race)
+    assert.deepEqual(c.lastTip, { tip, place })
+    return c.player.seats.reduce((a, id) => a + c.people[id].morale, 0)
+  }
+  assert.ok(moodAfter(Math.min(8, place + 3)) > moodAfter(Math.max(1, place - 3)))
+})

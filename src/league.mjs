@@ -280,6 +280,9 @@ export function prepareRace(state) {
     starts = []
     order.forEach((o, slot) => { starts[o.i] = slot * 10 })
   }
+  // where the form book puts you: the crew judges the result against this
+  const tips = boats.map(b => predict(b, cond))
+  state.tipped = 1 + tips.filter((t, i) => !boats[i].isPlayer && t < tips[boats.findIndex(b => b.isPlayer)]).length
   return { cond, seed: Math.floor(r() * 1e9), boats, starts }
 }
 export const isHead = reg => /Head$/.test(reg.name)
@@ -329,7 +332,11 @@ export function applyResults(state, race) {
   state.gel = state.gel || {}
   const seats = state.player.seats
   for (let i = 0; i < 7; i++) { const k = pairKey(seats[i], seats[i + 1]); state.gel[k] = (state.gel[k] || 0) + 1 }
-  const delta = [10, 6, 3, 0, -3, -5, -7, -10][pIdx]
+  // a little from the place itself, mostly from beating or missing the tip
+  const tip = state.tipped || pIdx + 1
+  const beat = Math.max(-3, Math.min(3, tip - (pIdx + 1)))
+  const delta = Math.round([10, 6, 3, 0, -3, -5, -7, -10][pIdx] / 3 + 3 * beat)
+  state.lastTip = { tip, place: pIdx + 1 }
   const club = state.player
   const hasJoker = club.seats.some(id => P(state, id).trait === 'joker')
   for (const id of club.roster) {

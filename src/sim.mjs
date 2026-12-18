@@ -165,7 +165,7 @@ function rowerKit(R) {
     closer: R.map(p => p.trait === 'closer'),
     hothead: R.map(p => p.trait === 'hothead'),
     endF: R.map(p => 1.5 - p.endurance / 100),
-    moraleM: R.map(p => 0.94 + 0.12 * (p.morale ?? 65) / 100),
+    moraleM: R.map(p => 0.96 + 0.08 * (p.morale ?? 65) / 100),
     hurt: R.map(p => p.injured ? 0.85 : 1),
     power: R.map(p => p.power),
     nonDiesel: R.filter(p => p.trait !== 'diesel').length,

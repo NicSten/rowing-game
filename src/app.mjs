@@ -119,7 +119,7 @@ const TIPS = {
   squad: 'Set each rower\'s training for the week. Power and endurance work makes them stronger but tires them, and a rower raced while exhausted can get injured. Rest brings freshness back.',
   market: 'Rival clubs shop here too. Signing someone needs room under the cap, and you can release a rower to free money. Look for personalities that fit your boat, like a Metronome for stroke.',
   league: 'Tap a rival club to scout their crew and style. The Championship at the end counts double, so there\'s time to catch up.',
-  results: 'Mood follows results, and freshness drops after every race. Check the gaps chart: if you fade late, try an Even pace plan or rest your tired rowers.',
+  results: 'Mood follows how the crew did against their tipped place, and freshness drops after every race. Check the gaps chart: if you fade late, try an Even pace plan or rest your tired rowers.',
 }
 function tip(k) {
   if (!S || !TIPS[k] || S.season > 1 || S.noTips || (S.tipsSeen || []).includes(k)) return ''
@@ -247,8 +247,9 @@ function boatScreen() {
 }
 
 // A short "what's new" note for saves started on an older version. New games skip it.
-const NEWS_VERSION = 43
+const NEWS_VERSION = 46
 const NEWS = [
+  'The crew judge each result against where they were tipped to finish. Beat the tip and spirits rise, even from the back.',
   'Rival clubs sometimes bid for your rowers. Sell for club funds or say no.',
   'After each race, talk to the crew: praise, demand more or keep it calm.',
   'Tap a rower and every seat shows the seconds a swap would gain or lose.',
@@ -384,7 +385,7 @@ function scoutPanel() {
 function helpScreen() {
   return `<div class="panel help"><h2>How to play</h2>
   <p><b>The boat.</b> An eight has 8 rowers and a cox. Seat 8 is <b>stroke</b>: they set the rhythm, so put your best technician there. Seats 3 to 6 are the <b>engine room</b>, where power counts most. Seats 1 and 2, the <b>bow pair</b>, keep the boat level.</p>
-  <p><b>Speed</b> comes from power for the boat's weight, technique, the stroke's rhythm, and how well the crew matches (similar technique and weight make a better "set"). Neighbours who race side by side again and again also gel a little (from 3 races together), so a settled lineup pays off. Mood and freshness scale everyone's power. Racing a rower whose freshness is below 40 can injure them: an injured rower rows at 85% and only heals while resting on the bench.</p>
+  <p><b>Speed</b> comes from power for the boat's weight, technique, the stroke's rhythm, and how well the crew matches (similar technique and weight make a better "set"). Neighbours who race side by side again and again also gel a little (from 3 races together), so a settled lineup pays off. Mood and freshness scale everyone's power. Before each race the crews are ranked on paper; after it, beating that tipped place lifts the squad's mood and falling short of it dips it, whatever the place. Racing a rower whose freshness is below 40 can injure them: an injured rower rows at 85% and only heals while resting on the bench.</p>
   <p><b>Saved lineups</b>: on the Boat screen you can save up to three seat orders (A, B and C), say one for a headwind and one for flat water, and put any of them back in the boat with one tap.</p>
   <p><b>Friendly races</b>: on the League tab, copy your crew code and send it to a friend, or paste theirs to race your eight against theirs. Friendlies don't count and don't tire anyone.</p>
   <p><b>Requests</b>: now and then a rower asks for something before the next race: to sit next to a friend, a rest week, or a race after time on the bench. It's checked on race day. Meet it and they're happy; ignore it and their mood drops.</p>
@@ -423,6 +424,14 @@ function marginLine(res, me) {
   if (me > 0 && behind) parts.push(`${gap(behind.time - t)} s ahead of ${esc(behind.name)}`)
   return `${photo ? `<div class="record${photo === ahead ? ' miss' : ''}">Photo finish: ${photo === ahead ? `${esc(photo.name)} just held you off` : `you just held off ${esc(photo.name)}`}</div>` : ''}<p class="tiny">${parts.join(', ')}.</p>`
 }
+// Tipped place vs finish: the crew's mood follows how they did against the form book.
+function tipLine() {
+  const t = S.lastTip
+  if (!t) return ''
+  const d = t.tip - t.place
+  const say = d >= 2 ? 'The crew are buzzing.' : d === 1 ? 'The crew are pleased.' : d === 0 ? 'About what the crew expected.' : d === -1 ? 'The crew are a little flat.' : 'The crew feel they let one slip.'
+  return `<p class="tiny ${d > 0 ? 'good' : d < 0 ? 'bad' : 'muted'}">Tipped ${L.ordinal(t.tip)}, finished ${L.ordinal(t.place)}. ${say}</p>`
+}
 function resultsScreen() {
   const r = ui.results
   const me = r.results.findIndex(x => x.short === 'YOU')
@@ -430,6 +439,7 @@ function resultsScreen() {
   return `<div class="panel" style="max-width:760px;margin:0 auto"><h2>${esc(r.name)} result</h2>
     <div class="result-place ${me < 3 ? 'good' : me > 4 ? 'bad' : ''}">${L.ordinal(me + 1)} place · +${r.results[me].points} pts</div>
     ${marginLine(r.results, me)}
+    ${tipLine()}
     <p class="muted">${condText(r.cond)}${r.changed ? ' (the wind changed on race day)' : ''}${r.shift ? `, turning to ${CONDITIONS.wind[r.shift].toLowerCase()} partway through the race` : ''}${S.lastPrize ? ` · ${money(S.lastPrize)} prize money (club funds now ${money(S.funds)})` : ''}</p>
     ${ui.replay ? '<p><button class="small" data-a="replay">Watch the race again</button></p>' : ''}
     ${S.offer && S.people[S.offer.id] ? `<p class="tiny derby">A rival club has made an offer for <b>${esc(S.people[S.offer.id].name)}</b>. See the Boat tab.</p>` : ''}
